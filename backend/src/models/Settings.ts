@@ -1,0 +1,75 @@
+import mongoose, { Document, Model, Schema } from 'mongoose';
+
+export interface ISettings {
+  usdToLkrRate: number;
+  whatsappNumber: string;
+  contactEmail: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  heroImage: string;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export interface ISettingsDocument extends ISettings, Document {}
+
+export const DEFAULT_SETTINGS: ISettings = {
+  usdToLkrRate: 300,
+  whatsappNumber: '+94771234567',
+  contactEmail: 'reservations@sigiriyacabana.lk',
+  heroTitle: 'Eco-Luxury Sanctuary Beneath Sigiriya Rock',
+  heroSubtitle:
+    'Three architectural forest cabanas nestled in Sri Lanka’s Cultural Triangle — where ancient wilderness meets unhurried luxury.',
+  heroImage:
+    'https://images.unsplash.com/photo-1586611292717-f828b167408c?auto=format&fit=crop&w=1920&q=80',
+};
+
+const settingsSchema = new Schema<ISettingsDocument>(
+  {
+    usdToLkrRate: {
+      type: Number,
+      required: [true, 'USD to LKR exchange rate is required'],
+      min: [1, 'Exchange rate must be at least 1'],
+      default: DEFAULT_SETTINGS.usdToLkrRate,
+    },
+    whatsappNumber: {
+      type: String,
+      required: [true, 'WhatsApp number is required'],
+      trim: true,
+      default: DEFAULT_SETTINGS.whatsappNumber,
+    },
+    contactEmail: {
+      type: String,
+      required: [true, 'Contact email is required'],
+      trim: true,
+      lowercase: true,
+      default: DEFAULT_SETTINGS.contactEmail,
+    },
+    heroTitle: {
+      type: String,
+      required: [true, 'Hero title is required'],
+      trim: true,
+      default: DEFAULT_SETTINGS.heroTitle,
+    },
+    heroSubtitle: {
+      type: String,
+      required: [true, 'Hero subtitle is required'],
+      trim: true,
+      default: DEFAULT_SETTINGS.heroSubtitle,
+    },
+    heroImage: {
+      type: String,
+      required: [true, 'Hero image URL is required'],
+      trim: true,
+      default: DEFAULT_SETTINGS.heroImage,
+    },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+  }
+);
+
+export const Settings: Model<ISettingsDocument> =
+  mongoose.models.Settings ||
+  mongoose.model<ISettingsDocument>('Settings', settingsSchema);

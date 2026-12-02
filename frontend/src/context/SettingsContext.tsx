@@ -1,0 +1,82 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { fetchSiteSettings } from '@/api/endpoints';
+import type { SiteSettings } from '@/types';
+
+export const FALLBACK_SETTINGS: SiteSettings = {
+  usdToLkrRate: 300,
+  whatsappNumber: '+94771234567',
+  contactEmail: 'reservations@sigiriyacabana.lk',
+  heroTitle: 'Eco-Luxury Sanctuary Beneath Sigiriya Rock',
+  heroSubtitle:
+    'Three architectural forest cabanas nestled in Sri Lanka’s Cultural Triangle — where ancient wilderness meets unhurried luxury.',
+  heroImage:
+    'https://images.unsplash.com/photo-1586611292717-f828b167408c?auto=format&fit=crop&w=1920&q=80',
+};
+
+interface SettingsContextValue {
+  settings: SiteSettings;
+  isLoading: boolean;
+  refreshSettings: () => Promise<void>;
+}
+
+const SettingsContext = createContext<SettingsContextValue | undefined>(
+  undefined
+);
+
+export function SettingsProvider({ children }: { children: ReactNode }) {
+  const [settings, setSettings] = useState<SiteSettings>(FALLBACK_SETTINGS);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  const refreshSettings = useCallback(async () => {
+    try {
+      const remoteSettings = await fetchSiteSettings();
+      setSettings((prev) => ({
+        ...prev,
+        ...remoteSettings,
+        usdToLkrRate:
+          remoteSettings.usdToLkrRate && remoteSettings.usdToLkrRate > 0
+            ? remoteSettings.usdToLkrRate
+            : FALLBACK_SETTINGS.usdToLkrRate,
+      }));
+    } catch {
+      // Keep fallback settings gracefully when API is unreachable
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshSettings();
+  }, [refreshSettings]);
+
+  const value = useMemo<SettingsContextValue>(
+    () => ({
+      settings,
+      isLoading,
+      refreshSettings,
+    }),
+    [settings, isLoading, refreshSettings]
+  );
+
+  return (
+    <SettingsContext.Provider value={value}>
+      {children}
+    </SettingsContext.Provider>
+  );
+}
+
+export const useSettings = (): SettingsContextValue => {
+  const ctx = useContext(SettingsContext);
+  if (!ctx) {
+    throw new Error('useSettings must be used within a SettingsProvider.');
+  }
+  return ctx;
+};

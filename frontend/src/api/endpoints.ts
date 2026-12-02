@@ -1,0 +1,74 @@
+import apiClient from './client';
+import type {
+  ApiResponse,
+  Booking,
+  BookingAddOn,
+  Cabana,
+  Currency,
+  SiteSettings,
+} from '@/types';
+
+export interface UnavailableDatesResponse {
+  cabanaId: string;
+  cabanaName: string;
+  cabanaStatus: string;
+  ranges: {
+    checkIn: string;
+    checkOut: string;
+    status: string;
+    isManualBlock: boolean;
+  }[];
+  blockedDates: string[];
+}
+
+export interface CreateBookingPayload {
+  cabanaId: string;
+  guestName: string;
+  guestEmail: string;
+  guestPhone: string;
+  checkIn: string;
+  checkOut: string;
+  adults: number;
+  children: number;
+  addOns?: BookingAddOn[];
+  currency: Currency;
+  notes?: string;
+}
+
+export const fetchSiteSettings = async (): Promise<SiteSettings> => {
+  const { data } = await apiClient.get<ApiResponse<SiteSettings>>('/settings');
+  return data.data;
+};
+
+export const fetchCabanas = async (): Promise<Cabana[]> => {
+  const { data } = await apiClient.get<ApiResponse<Cabana[]>>('/cabanas');
+  return data.data;
+};
+
+export const fetchCabanaByIdOrSlug = async (
+  idOrSlug: string
+): Promise<Cabana> => {
+  const { data } = await apiClient.get<ApiResponse<Cabana>>(
+    `/cabanas/${encodeURIComponent(idOrSlug)}`
+  );
+  return data.data;
+};
+
+export const fetchUnavailableDates = async (
+  cabanaId: string
+): Promise<UnavailableDatesResponse> => {
+  const { data } = await apiClient.get<ApiResponse<UnavailableDatesResponse>>(
+    `/bookings/unavailable/${encodeURIComponent(cabanaId)}`
+  );
+  return data.data;
+};
+
+export const createGuestBooking = async (
+  payload: CreateBookingPayload
+): Promise<Booking> => {
+  const { data } = await apiClient.post<ApiResponse<Booking>>(
+    '/bookings',
+    payload
+  );
+  return data.data;
+};

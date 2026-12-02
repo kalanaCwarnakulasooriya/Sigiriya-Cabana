@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #faf8f5;
+    color: #1f2421;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-serif tracking-tight text-forest;
+  }
+}
+
+@layer components {
+  .container-luxury {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-forest px-6 py-3 text-sm font-medium tracking-wide text-cream transition-all duration-300 hover:bg-forest-700 hover:shadow-luxury-sm focus:outline-none focus:ring-2 focus:ring-terracotta/50 focus:ring-offset-2 focus:ring-offset-cream active:scale-[0.98];
+  }
+
+  .btn-terracotta {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-terracotta px-6 py-3 text-sm font-medium tracking-wide text-white transition-all duration-300 hover:bg-terracotta-600 hover:shadow-gold-glow focus:outline-none focus:ring-2 focus:ring-terracotta/50 focus:ring-offset-2 focus:ring-offset-cream active:scale-[0.98];
+  }
+
+  .btn-outline {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-forest/25 bg-transparent px-6 py-3 text-sm font-medium tracking-wide text-forest transition-all duration-300 hover:border-forest hover:bg-forest hover:text-cream focus:outline-none focus:ring-2 focus:ring-forest/30;
+  }
+
+  .card-luxury {
+    @apply rounded-2xl border border-forest/10 bg-white shadow-luxury-sm transition-all duration-300 hover:shadow-luxury;
+  }
+
+  .eyebrow-label {
+    @apply inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.22em] text-terracotta-600;
+  }
+}

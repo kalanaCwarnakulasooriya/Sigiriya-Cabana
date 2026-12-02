@@ -1,0 +1,181 @@
+import mongoose, { Document, Model, Schema } from 'mongoose';
+
+export const BOOKING_STATUSES = ['Pending', 'Confirmed', 'Cancelled'] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+export const CURRENCIES = ['USD', 'LKR'] as const;
+export type Currency = (typeof CURRENCIES)[number];
+
+export interface IBookingAddOn {
+  name: string;
+  priceUSD: number;
+  priceLKR: number;
+  quantity: number;
+}
+
+export interface IBooking {
+  cabanaId: mongoose.Types.ObjectId;
+  guestName: string;
+  guestEmail: string;
+  guestPhone: string;
+  checkIn: Date;
+  checkOut: Date;
+  adults: number;
+  children: number;
+  addOns: IBookingAddOn[];
+  totalUSD: number;
+  totalLKR: number;
+  currency: Currency;
+  status: BookingStatus;
+  isManualBlock: boolean;
+  notes: string;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export interface IBookingDocument extends IBooking, Document {}
+
+const addOnSchema = new Schema<IBookingAddOn>(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    priceUSD: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    priceLKR: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    quantity: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
+  },
+  { _id: false }
+);
+
+const bookingSchema = new Schema<IBookingDocument>(
+  {
+    cabanaId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Cabana',
+      required: [true, 'Cabana reference is required'],
+      index: true,
+    },
+    guestName: {
+      type: String,
+      required: [true, 'Guest name is required'],
+      trim: true,
+      maxlength: [120, 'Guest name cannot exceed 120 characters'],
+    },
+    guestEmail: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: '',
+      required: [
+        function (this: IBookingDocument) {
+          return !this.isManualBlock;
+        },
+        'Guest email is required for guest bookings',
+      ],
+    },
+    guestPhone: {
+      type: String,
+      trim: true,
+      default: '',
+      required: [
+        function (this: IBookingDocument) {
+          return !this.isManualBlock;
+        },
+        'Guest phone number is required for guest bookings',
+      ],
+    },
+    checkIn: {
+      type: Date,
+      required: [true, 'Check-in date is required'],
+      index: true,
+    },
+    checkOut: {
+      type: Date,
+      required: [true, 'Check-out date is required'],
+      index: true,
+      validate: {
+        validator: function (this: IBookingDocument, value: Date): boolean {
+          return !this.checkIn || value.getTime() > this.checkIn.getTime();
+        },
+        message: 'Check-out date must be after check-in date',
+      },
+    },
+    adults: {
+      type: Number,
+      default: 1,
+      min: [0, 'Adults count cannot be negative'],
+    },
+    children: {
+      type: Number,
+      default: 0,
+      min: [0, 'Children count cannot be negative'],
+    },
+    addOns: {
+      type: [addOnSchema],
+      default: [],
+    },
+    totalUSD: {
+      type: Number,
+      default: 0,
+      min: [0, 'Total USD cannot be negative'],
+    },
+    totalLKR: {
+      type: Number,
+      default: 0,
+      min: [0, 'Total LKR cannot be negative'],
+    },
+    currency: {
+      type: String,
+      enum: {
+        values: CURRENCIES,
+        message: 'Currency must be USD or LKR',
+      },
+      default: 'USD',
+    },
+    status: {
+      type: String,
+      enum: {
+        values: BOOKING_STATUSES,
+        message: 'Status must be Pending, Confirmed, or Cancelled',
+      },
+      default: 'Pending',
+      index: true,
+    },
+    isManualBlock: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    notes: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [1000, 'Notes cannot exceed 1000 characters'],
+    },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+  }
+);
+
+// Compound index for fast date-overlap & calendar availability queries
+bookingSchema.index({ cabanaId: 1, status: 1, checkIn: 1, checkOut: 1 });
+
+export const Booking: Model<IBookingDocument> =
+  mongoose.models.Booking ||
+  mongoose.model<IBookingDocument>('Booking', bookingSchema);

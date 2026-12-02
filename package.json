@@ -1,0 +1,16 @@
+{
+  "name": "sigiriya-cabana-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Boutique eco-luxury Cabana Booking Website & Admin Panel for a 3-cabana property in Sigiriya, Sri Lanka",
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "build:backend": "npm --prefix backend run build",
+    "start:backend": "npm --prefix backend run start",
+    "seed": "npm --prefix backend run seed",
+    "typecheck:backend": "npm --prefix backend run typecheck",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:frontend": "npm --prefix frontend run build",
+    "typecheck:frontend": "npm --prefix frontend run typecheck"
+  }
+}

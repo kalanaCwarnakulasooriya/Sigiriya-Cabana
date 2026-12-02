@@ -1,0 +1,792 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  AlertCircle,
+  Ban,
+  CalendarOff,
+  Check,
+  CheckCircle2,
+  Loader2,
+  Lock,
+  RefreshCw,
+  Search,
+  Trash2,
+  Unlock,
+  X,
+} from 'lucide-react';
+import { fetchCabanas } from '@/api/endpoints';
+import {
+  approveBooking,
+  createManualDateBlock,
+  deleteBooking,
+  fetchAllBookings,
+  rejectBooking,
+} from '@/api/adminEndpoints';
+import { extractApiErrorMessage } from '@/api/client';
+import { calculateNights, formatInputDate } from '@/utils/resortHelpers';
+import type { Booking, Cabana } from '@/types';
+
+type BookingFilterTab =
+  | 'All'
+  | 'Pending'
+  | 'Confirmed'
+  | 'Cancelled'
+  | 'Manual Blocks';
+
+const FILTER_TABS: BookingFilterTab[] = [
+  'All',
+  'Pending',
+  'Confirmed',
+  'Cancelled',
+  'Manual Blocks',
+];
+
+const BLOCK_SOURCES = [
+  'Airbnb Booking',
+  'Booking.com Reservation',
+  'Walk-in / Phone Guest',
+  'Owner / Maintenance Hold',
+];
+
+const formatShortDate = (iso: string) => (iso ? iso.slice(0, 10) : '');
+
+const getCabanaName = (booking: Booking): string => {
+  if (booking.cabanaId && typeof booking.cabanaId === 'object') {
+    return booking.cabanaId.name;
+  }
+  return 'Cabana';
+};
+
+const getCabanaIdStr = (booking: Booking): string => {
+  if (booking.cabanaId && typeof booking.cabanaId === 'object') {
+    return booking.cabanaId._id;
+  }
+  return String(booking.cabanaId || '');
+};
+
+export function AdminBookingsPage() {
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [cabanas, setCabanas] = useState<Cabana[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Filters
+  const [activeTab, setActiveTab] = useState<BookingFilterTab>('All');
+  const [cabanaFilter, setCabanaFilter] = useState<string>('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  // Manual Date Blocker Form
+  const todayStr = useMemo(() => formatInputDate(new Date()), []);
+  const [blockCabanaId, setBlockCabanaId] = useState('');
+  const [blockCheckIn, setBlockCheckIn] = useState('');
+  const [blockCheckOut, setBlockCheckOut] = useState('');
+  const [blockSource, setBlockSource] = useState(BLOCK_SOURCES[0]);
+  const [blockNotes, setBlockNotes] = useState('');
+  const [isBlocking, setIsBlocking] = useState(false);
+  const [blockError, setBlockError] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const [bookingsData, cabanasData] = await Promise.all([
+        fetchAllBookings(),
+        fetchCabanas(),
+      ]);
+      setBookings(bookingsData);
+      setCabanas(cabanasData);
+      if (cabanasData.length > 0 && !blockCabanaId) {
+        setBlockCabanaId(cabanasData[0]._id);
+      }
+    } catch (err) {
+      setError(
+        extractApiErrorMessage(err, 'Failed to load bookings and cabanas.')
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [blockCabanaId]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  // Tab counts
+  const counts = useMemo(() => {
+    return {
+      All: bookings.length,
+      Pending: bookings.filter((b) => !b.isManualBlock && b.status === 'Pending')
+        .length,
+      Confirmed: bookings.filter(
+        (b) => !b.isManualBlock && b.status === 'Confirmed'
+      ).length,
+      Cancelled: bookings.filter((b) => b.status === 'Cancelled').length,
+      'Manual Blocks': bookings.filter((b) => b.isManualBlock).length,
+    };
+  }, [bookings]);
+
+  const filteredBookings = useMemo(() => {
+    return bookings.filter((b) => {
+      if (activeTab === 'Pending' && (b.isManualBlock || b.status !== 'Pending'))
+        return false;
+      if (
+        activeTab === 'Confirmed' &&
+        (b.isManualBlock || b.status !== 'Confirmed')
+      )
+        return false;
+      if (activeTab === 'Cancelled' && b.status !== 'Cancelled') return false;
+      if (activeTab === 'Manual Blocks' && !b.isManualBlock) return false;
+
+      if (cabanaFilter !== 'ALL' && getCabanaIdStr(b) !== cabanaFilter) {
+        return false;
+      }
+
+      if (searchTerm.trim()) {
+        const q = searchTerm.trim().toLowerCase();
+        const ref = `sc-${b._id.slice(-6).toLowerCase()}`;
+        const matches =
+          b.guestName.toLowerCase().includes(q) ||
+          b.guestEmail.toLowerCase().includes(q) ||
+          b.guestPhone.toLowerCase().includes(q) ||
+          getCabanaName(b).toLowerCase().includes(q) ||
+          ref.includes(q);
+        if (!matches) return false;
+      }
+
+      return true;
+    });
+  }, [bookings, activeTab, cabanaFilter, searchTerm]);
+
+  const activeManualBlocks = useMemo(
+    () =>
+      bookings
+        .filter((b) => b.isManualBlock && b.status !== 'Cancelled')
+        .sort((a, b) => a.checkIn.localeCompare(b.checkIn)),
+    [bookings]
+  );
+
+  // Actions
+  const handleApprove = async (booking: Booking) => {
+    setBusyId(booking._id);
+    setError(null);
+    try {
+      const updated = await approveBooking(booking._id);
+      setBookings((prev) =>
+        prev.map((b) => (b._id === updated._id ? updated : b))
+      );
+      showToast(`Confirmed booking for ${booking.guestName}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Unable to approve booking.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleReject = async (booking: Booking) => {
+    setBusyId(booking._id);
+    setError(null);
+    try {
+      const updated = await rejectBooking(booking._id);
+      setBookings((prev) =>
+        prev.map((b) => (b._id === updated._id ? updated : b))
+      );
+      showToast(
+        `Cancelled booking for ${booking.guestName}. Dates are now open.`
+      );
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Unable to cancel booking.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = async (booking: Booking) => {
+    const label = booking.isManualBlock
+      ? `manual date block (${formatShortDate(booking.checkIn)} → ${formatShortDate(booking.checkOut)})`
+      : `booking for ${booking.guestName}`;
+    if (!window.confirm(`Permanently delete this ${label}?`)) return;
+
+    setBusyId(booking._id);
+    setError(null);
+    try {
+      await deleteBooking(booking._id);
+      setBookings((prev) => prev.filter((b) => b._id !== booking._id));
+      showToast(
+        booking.isManualBlock
+          ? 'Manual date block removed. Dates unblocked on public calendar.'
+          : `Deleted booking for ${booking.guestName}.`
+      );
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Unable to delete entry.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreateBlock = async (e: FormEvent) => {
+    e.preventDefault();
+    setBlockError(null);
+
+    if (!blockCabanaId) {
+      setBlockError('Please select a cabana.');
+      return;
+    }
+    if (!blockCheckIn || !blockCheckOut) {
+      setBlockError('Please select both Check-in and Check-out dates.');
+      return;
+    }
+    if (calculateNights(blockCheckIn, blockCheckOut) < 1) {
+      setBlockError('Check-out date must be after Check-in date.');
+      return;
+    }
+
+    setIsBlocking(true);
+    try {
+      const created = await createManualDateBlock({
+        cabanaId: blockCabanaId,
+        checkIn: blockCheckIn,
+        checkOut: blockCheckOut,
+        guestName: blockSource,
+        source: blockSource,
+        notes: blockNotes.trim(),
+      });
+      setBookings((prev) => [created, ...prev]);
+      setBlockCheckIn('');
+      setBlockCheckOut('');
+      setBlockNotes('');
+      showToast(
+        `Blocked ${blockCheckIn} → ${blockCheckOut} (${blockSource}). Public availability updated.`
+      );
+    } catch (err) {
+      setBlockError(
+        extractApiErrorMessage(
+          err,
+          'Could not block these dates. They may overlap with an existing booking.'
+        )
+      );
+    } finally {
+      setIsBlocking(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-8">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="eyebrow-label">Reservations & Availability</span>
+          <h1 className="mt-1 font-serif text-3xl font-medium text-forest sm:text-4xl">
+            Bookings & Calendar
+          </h1>
+          <p className="mt-1 text-sm text-charcoal-muted">
+            Approve guest inquiries or block external Airbnb / Booking.com dates
+            to prevent double bookings.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void loadData()}
+          disabled={isLoading}
+          className="btn-outline py-2 text-xs"
+        >
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
+          />
+          Refresh
+        </button>
+      </div>
+
+      {toast && (
+        <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{toast}</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Manual Date Blocker Widget */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <form
+          onSubmit={handleCreateBlock}
+          className="rounded-3xl border border-forest/12 bg-white p-6 shadow-luxury-sm lg:col-span-7"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-forest text-gold-light">
+              <CalendarOff className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-serif text-2xl font-medium text-forest">
+                Manual Date Blocker
+              </h2>
+              <p className="text-xs text-charcoal-muted">
+                Block dates for Airbnb, Booking.com, or walk-in stays
+                (`isManualBlock: true`).
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-forest/80">
+                Cabana *
+              </span>
+              <select
+                required
+                value={blockCabanaId}
+                onChange={(e) => setBlockCabanaId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+              >
+                {cabanas.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name} ({c.status})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-forest/80">
+                Channel / Reason
+              </span>
+              <select
+                value={blockSource}
+                onChange={(e) => setBlockSource(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+              >
+                {BLOCK_SOURCES.map((src) => (
+                  <option key={src} value={src}>
+                    {src}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-forest/80">
+                Block From (Check-in) *
+              </span>
+              <input
+                type="date"
+                min={todayStr}
+                required
+                value={blockCheckIn}
+                onChange={(e) => {
+                  setBlockCheckIn(e.target.value);
+                  if (
+                    e.target.value &&
+                    (!blockCheckOut || blockCheckOut <= e.target.value)
+                  ) {
+                    const next = new Date(`${e.target.value}T00:00:00`);
+                    next.setDate(next.getDate() + 1);
+                    setBlockCheckOut(formatInputDate(next));
+                  }
+                }}
+                className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-forest/80">
+                Block Until (Check-out) *
+              </span>
+              <input
+                type="date"
+                min={blockCheckIn || todayStr}
+                required
+                value={blockCheckOut}
+                onChange={(e) => setBlockCheckOut(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+              />
+            </label>
+
+            <label className="block sm:col-span-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-forest/80">
+                Notes (Optional)
+              </span>
+              <input
+                type="text"
+                value={blockNotes}
+                onChange={(e) => setBlockNotes(e.target.value)}
+                placeholder="e.g., Airbnb guest John D. — confirmation #HM4821"
+                className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+              />
+            </label>
+          </div>
+
+          {blockError && (
+            <div className="mt-3.5 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{blockError}</span>
+            </div>
+          )}
+
+          <div className="mt-5 flex justify-end">
+            <button
+              type="submit"
+              disabled={isBlocking || cabanas.length === 0}
+              className="btn-primary py-2.5 text-xs sm:text-sm disabled:opacity-60"
+            >
+              {isBlocking ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Lock className="h-4 w-4 text-gold-light" />
+              )}
+              {isBlocking ? 'Blocking Dates...' : 'Block Selected Dates'}
+            </button>
+          </div>
+        </form>
+
+        {/* Active Manual Blocks Quick Unblock Panel */}
+        <div className="flex flex-col rounded-3xl border border-forest/12 bg-white p-6 shadow-luxury-sm lg:col-span-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-serif text-2xl font-medium text-forest">
+                Active Date Blocks
+              </h2>
+              <p className="text-xs text-charcoal-muted">
+                Unblock any manual hold to reopen dates instantly.
+              </p>
+            </div>
+            <span className="rounded-full bg-forest/10 px-2.5 py-1 text-xs font-semibold text-forest">
+              {activeManualBlocks.length}
+            </span>
+          </div>
+
+          <div className="mt-4 max-h-72 flex-1 space-y-2.5 overflow-y-auto pr-1">
+            {activeManualBlocks.length === 0 ? (
+              <div className="flex h-full min-h-[160px] flex-col items-center justify-center rounded-2xl border border-dashed border-forest/15 px-4 text-center">
+                <Unlock className="h-7 w-7 text-forest/35" />
+                <p className="mt-2 text-xs font-medium text-forest">
+                  No manual blocks active
+                </p>
+                <p className="mt-0.5 text-[11px] text-charcoal-muted">
+                  Blocked external dates will appear here for one-click
+                  unblocking.
+                </p>
+              </div>
+            ) : (
+              activeManualBlocks.map((block) => {
+                const start = formatShortDate(block.checkIn);
+                const end = formatShortDate(block.checkOut);
+                const nights = calculateNights(start, end);
+                const isDeleting = busyId === block._id;
+
+                return (
+                  <div
+                    key={block._id}
+                    className="flex items-start justify-between gap-3 rounded-2xl border border-forest/10 bg-cream p-3.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-forest">
+                        {getCabanaName(block)}
+                      </p>
+                      <p className="mt-0.5 text-xs font-medium text-terracotta-700">
+                        {start} → {end} ({nights}N)
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-charcoal-muted">
+                        {block.guestName}
+                        {block.notes ? ` · ${block.notes}` : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isDeleting}
+                      onClick={() => void handleDelete(block)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-rose-200 bg-white px-3 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                    >
+                      {isDeleting ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Unlock className="h-3 w-3" />
+                      )}
+                      Unblock
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Filterable Bookings Table */}
+      <div className="overflow-hidden rounded-3xl border border-forest/12 bg-white shadow-luxury-sm">
+        {/* Filter Bar */}
+        <div className="space-y-4 border-b border-forest/10 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center gap-2">
+            {FILTER_TABS.map((tab) => {
+              const active = activeTab === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                    active
+                      ? 'bg-forest text-cream shadow-sm'
+                      : 'border border-forest/12 bg-cream text-forest/75 hover:bg-cream-soft hover:text-forest'
+                  }`}
+                >
+                  <span>{tab}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                      active
+                        ? 'bg-white/20 text-gold-light'
+                        : 'bg-white text-forest/70'
+                    }`}
+                  >
+                    {counts[tab]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-muted" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search by guest name, email, phone, cabana, or ref (SC-...)"
+                className="w-full rounded-xl border border-forest/15 bg-cream py-2 pl-10 pr-3.5 text-xs text-forest focus:border-terracotta focus:bg-white focus:outline-none sm:text-sm"
+              />
+            </div>
+
+            <select
+              value={cabanaFilter}
+              onChange={(e) => setCabanaFilter(e.target.value)}
+              className="rounded-xl border border-forest/15 bg-cream px-3.5 py-2 text-xs font-medium text-forest focus:border-terracotta focus:bg-white focus:outline-none sm:text-sm"
+            >
+              <option value="ALL">All Cabanas</option>
+              {cabanas.map((c) => (
+                <option key={c._id} value={c._id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Table Content */}
+        {isLoading ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="h-7 w-7 animate-spin text-terracotta" />
+          </div>
+        ) : filteredBookings.length === 0 ? (
+          <div className="px-6 py-16 text-center">
+            <p className="font-serif text-2xl text-forest">
+              No matching bookings found
+            </p>
+            <p className="mt-1 text-xs text-charcoal-muted">
+              Try switching status tabs or clearing your search filter.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[920px] text-left text-sm">
+              <thead className="border-b border-forest/10 bg-cream text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                <tr>
+                  <th className="px-5 py-3.5">Ref & Guest</th>
+                  <th className="px-4 py-3.5">Cabana & Dates</th>
+                  <th className="px-4 py-3.5">Add-ons & Notes</th>
+                  <th className="px-4 py-3.5">Total</th>
+                  <th className="px-4 py-3.5">Status</th>
+                  <th className="px-5 py-3.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-forest/10">
+                {filteredBookings.map((booking) => {
+                  const checkIn = formatShortDate(booking.checkIn);
+                  const checkOut = formatShortDate(booking.checkOut);
+                  const nights = calculateNights(checkIn, checkOut);
+                  const refId = `SC-${booking._id.slice(-6).toUpperCase()}`;
+                  const busy = busyId === booking._id;
+
+                  return (
+                    <tr
+                      key={booking._id}
+                      className="align-top transition-colors hover:bg-cream/60"
+                    >
+                      {/* Ref & Guest */}
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[11px] font-bold text-terracotta-700">
+                            {refId}
+                          </span>
+                          {booking.isManualBlock && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-forest/10 px-2 py-0.5 text-[10px] font-semibold text-forest">
+                              <Lock className="h-2.5 w-2.5" />
+                              Manual Block
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 font-semibold text-forest">
+                          {booking.guestName}
+                        </p>
+                        {!booking.isManualBlock && (
+                          <div className="mt-0.5 space-y-0.5 text-xs text-charcoal-muted">
+                            <p>{booking.guestEmail}</p>
+                            <p>{booking.guestPhone}</p>
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Cabana & Dates */}
+                      <td className="px-4 py-4">
+                        <p className="font-medium text-forest">
+                          {getCabanaName(booking)}
+                        </p>
+                        <p className="mt-0.5 text-xs font-semibold text-terracotta-700">
+                          {checkIn} → {checkOut} ({nights}N)
+                        </p>
+                        {!booking.isManualBlock && (
+                          <p className="mt-0.5 text-xs text-charcoal-muted">
+                            {booking.adults} Adults
+                            {booking.children > 0
+                              ? `, ${booking.children} Children`
+                              : ''}
+                          </p>
+                        )}
+                      </td>
+
+                      {/* Add-ons & Notes */}
+                      <td className="max-w-xs px-4 py-4">
+                        {booking.addOns && booking.addOns.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {booking.addOns.map((a) => (
+                              <span
+                                key={a.name}
+                                className="rounded-full bg-cream-soft px-2 py-0.5 text-[10px] font-medium text-forest"
+                              >
+                                {a.name}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-charcoal-muted">
+                            No add-ons
+                          </span>
+                        )}
+                        {booking.notes && (
+                          <p className="mt-1.5 line-clamp-2 text-[11px] italic text-charcoal-muted">
+                            “{booking.notes}”
+                          </p>
+                        )}
+                      </td>
+
+                      {/* Total */}
+                      <td className="px-4 py-4">
+                        {booking.isManualBlock ? (
+                          <span className="text-xs text-charcoal-muted">—</span>
+                        ) : (
+                          <>
+                            <p className="font-semibold text-forest">
+                              ${booking.totalUSD.toLocaleString()}
+                            </p>
+                            <p className="text-xs text-charcoal-muted">
+                              Rs. {Math.round(booking.totalLKR).toLocaleString()}
+                            </p>
+                          </>
+                        )}
+                      </td>
+
+                      {/* Status Badge */}
+                      <td className="px-4 py-4">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                            booking.status === 'Confirmed'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : booking.status === 'Pending'
+                                ? 'bg-terracotta-100 text-terracotta-800'
+                                : 'bg-rose-100 text-rose-700'
+                          }`}
+                        >
+                          {booking.isManualBlock ? 'Blocked' : booking.status}
+                        </span>
+                      </td>
+
+                      {/* Row Actions */}
+                      <td className="px-5 py-4 text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {!booking.isManualBlock &&
+                            booking.status === 'Pending' && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleApprove(booking)}
+                                title="Approve booking"
+                                className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                              >
+                                <Check className="h-3 w-3" />
+                                Approve
+                              </button>
+                            )}
+
+                          {!booking.isManualBlock &&
+                            booking.status !== 'Cancelled' && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleReject(booking)}
+                                title="Cancel / Reject booking"
+                                className="inline-flex items-center gap-1 rounded-full border border-terracotta/35 bg-terracotta-50 px-3 py-1.5 text-[11px] font-semibold text-terracotta-800 hover:bg-terracotta-100 disabled:opacity-50"
+                              >
+                                {booking.status === 'Pending' ? (
+                                  <>
+                                    <X className="h-3 w-3" />
+                                    Reject
+                                  </>
+                                ) : (
+                                  <>
+                                    <Ban className="h-3 w-3" />
+                                    Cancel
+                                  </>
+                                )}
+                              </button>
+                            )}
+
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleDelete(booking)}
+                            title={
+                              booking.isManualBlock
+                                ? 'Unblock & remove'
+                                : 'Delete booking'
+                            }
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                          >
+                            {busy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
