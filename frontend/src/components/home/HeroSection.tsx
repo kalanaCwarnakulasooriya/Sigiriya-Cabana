@@ -7,6 +7,7 @@ import {
   Leaf,
   MapPin,
   Sparkles,
+  Trees,
   Users,
 } from 'lucide-react';
 import { DEFAULT_HERO_IMAGE, useSettings } from '@/context/SettingsContext';
@@ -80,6 +81,26 @@ export function HeroSection({
     ? formatPrice(lowestRateCabana.priceUSD, lowestRateCabana.priceLKR)
     : formatPrice(FALLBACK_NIGHTLY_USD);
 
+  const phaseStatusLabel = useMemo(() => {
+    if (cabanas.length === 0) {
+      return 'Phase 1 Open Now • 2 More Cabanas Coming Soon';
+    }
+    const openCount = cabanas.filter((c) => c.status === 'Available').length;
+    const upcomingCount = cabanas.filter(
+      (c) => c.status === 'Coming Soon'
+    ).length;
+
+    if (openCount === 1 && upcomingCount > 0) {
+      return `Phase 1 Open Now • ${upcomingCount} More ${
+        upcomingCount === 1 ? 'Cabana' : 'Cabanas'
+      } Coming Soon`;
+    }
+    if (openCount > 0 && upcomingCount > 0) {
+      return `${openCount} Cabanas Open Now • ${upcomingCount} More Coming Soon`;
+    }
+    return null;
+  }, [cabanas]);
+
   const nights = calculateNights(checkIn, checkOut);
 
   const handleCheckInChange = (nextCheckIn: string) => {
@@ -140,6 +161,15 @@ export function HeroSection({
 
           {/* Subtle Resort Highlights */}
           <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2.5 text-xs font-medium tracking-wide text-cream/95 drop-shadow-[0_1px_6px_rgba(11,24,20,0.55)] sm:text-sm">
+            {phaseStatusLabel && (
+              <>
+                <span className="inline-flex items-center gap-1.5">
+                  <Trees className="h-4 w-4 shrink-0 text-[#C88A55]" />
+                  <span>{phaseStatusLabel}</span>
+                </span>
+                <span className="hidden h-1 w-1 rounded-full bg-[#C88A55]/80 sm:inline-block" />
+              </>
+            )}
             <span className="inline-flex items-center gap-1.5">
               <MapPin className="h-4 w-4 shrink-0 text-[#C88A55]" />
               <span>7 mins to Sigiriya Lion Rock</span>

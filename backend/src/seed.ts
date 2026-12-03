@@ -6,8 +6,16 @@ import {
   DEFAULT_SETTINGS,
   ICabana,
   LEGACY_DEFAULT_HERO_IMAGE,
+  LEGACY_DEFAULT_HERO_SUBTITLE,
   Settings,
 } from './models';
+
+const LEGACY_OCEAN_VILLA_IMAGE =
+  'https://images.unsplash.com/photo-1602002418082-a4443e081dd1?auto=format&fit=crop&w=1400&q=80';
+const JUNGLE_VILLA_IMAGE =
+  'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
+const JUNGLE_VILLA_POOL_IMAGE =
+  'https://images.unsplash.com/photo-1675657144236-37e527572cae?auto=format&fit=crop&w=1400&q=80';
 
 const SEED_CABANAS: ICabana[] = [
   {
@@ -85,8 +93,8 @@ const SEED_CABANAS: ICabana[] = [
       'High-Speed Starlink Wi-Fi',
     ],
     images: [
-      'https://images.unsplash.com/photo-1602002418082-a4443e081dd1?auto=format&fit=crop&w=1400&q=80',
-      'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1400&q=80',
+      JUNGLE_VILLA_IMAGE,
+      JUNGLE_VILLA_POOL_IMAGE,
       'https://images.unsplash.com/photo-1584132967334-10e028bd69f7?auto=format&fit=crop&w=1400&q=80',
     ],
     status: 'Coming Soon',
@@ -112,12 +120,22 @@ export const seedDatabase = async (): Promise<void> => {
   if (!existingSettings) {
     await Settings.create(DEFAULT_SETTINGS);
     console.log('[Seed] Created default site settings');
-  } else if (existingSettings.heroImage === LEGACY_DEFAULT_HERO_IMAGE) {
-    existingSettings.heroImage = DEFAULT_SETTINGS.heroImage;
-    await existingSettings.save();
-    console.log('[Seed] Upgraded legacy default hero image to Sigiriya Lion Rock');
   } else {
-    console.log('[Seed] Site settings already exist — skipping');
+    let settingsUpdated = false;
+    if (existingSettings.heroImage === LEGACY_DEFAULT_HERO_IMAGE) {
+      existingSettings.heroImage = DEFAULT_SETTINGS.heroImage;
+      settingsUpdated = true;
+    }
+    if (existingSettings.heroSubtitle === LEGACY_DEFAULT_HERO_SUBTITLE) {
+      existingSettings.heroSubtitle = DEFAULT_SETTINGS.heroSubtitle;
+      settingsUpdated = true;
+    }
+    if (settingsUpdated) {
+      await existingSettings.save();
+      console.log('[Seed] Upgraded legacy default hero settings');
+    } else {
+      console.log('[Seed] Site settings already exist — skipping');
+    }
   }
 
   // 3. Seed 3 Sigiriya Cabanas (idempotent by slug)
@@ -127,6 +145,14 @@ export const seedDatabase = async (): Promise<void> => {
       await Cabana.create(cabanaData);
       console.log(
         `[Seed] Created cabana: ${cabanaData.name} (${cabanaData.status})`
+      );
+    } else if (existing.images.includes(LEGACY_OCEAN_VILLA_IMAGE)) {
+      existing.images = existing.images.map((img) =>
+        img === LEGACY_OCEAN_VILLA_IMAGE ? JUNGLE_VILLA_IMAGE : img
+      );
+      await existing.save();
+      console.log(
+        `[Seed] Replaced legacy ocean placeholder photo on "${cabanaData.name}"`
       );
     } else {
       console.log(

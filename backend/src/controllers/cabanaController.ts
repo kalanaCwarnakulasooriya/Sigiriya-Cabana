@@ -12,6 +12,11 @@ import { AppError } from '../utils/AppError';
 import { asyncHandler } from '../utils/asyncHandler';
 import { roundCurrency, slugify } from '../utils/pricingUtils';
 
+const LEGACY_OCEAN_VILLA_IMAGE =
+  'https://images.unsplash.com/photo-1602002418082-a4443e081dd1?auto=format&fit=crop&w=1400&q=80';
+const JUNGLE_VILLA_IMAGE =
+  'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
+
 const isValidStatus = (status: unknown): status is CabanaStatus => {
   return (
     typeof status === 'string' &&
@@ -38,6 +43,16 @@ export const getAllCabanas = asyncHandler(
     }
 
     const cabanas = await Cabana.find(filter).sort({ createdAt: 1 });
+
+    // Upgrade legacy coastal placeholder photo to inland jungle eco-villa if still stored
+    for (const cabana of cabanas) {
+      if (cabana.images.includes(LEGACY_OCEAN_VILLA_IMAGE)) {
+        cabana.images = cabana.images.map((img) =>
+          img === LEGACY_OCEAN_VILLA_IMAGE ? JUNGLE_VILLA_IMAGE : img
+        );
+        await cabana.save();
+      }
+    }
 
     res.status(200).json({
       success: true,

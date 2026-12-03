@@ -306,9 +306,12 @@ export function CabanasSection({
 
                   <div className="grid gap-7 md:grid-cols-2">
                     {upcomingCabanas.map((cabana, idx) => {
+                      const rawCover = cabana.images[0] || '';
                       const coverImage =
-                        cabana.images[0] ||
-                        'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=1400&q=80';
+                        !rawCover ||
+                        rawCover.includes('photo-1602002418082-a4443e081dd1')
+                          ? 'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80'
+                          : rawCover;
                       const whatsappHref = buildWhatsAppUrl(
                         settings.whatsappNumber,
                         `Ayubowan! I would love to be notified when "${cabana.name}" opens for bookings at Sigiriya Cabana.`
@@ -347,13 +350,13 @@ export function CabanasSection({
                               Up to {cabana.maxGuests} Guests
                             </div>
 
-                            {/* Preview Price */}
-                            <div className="absolute bottom-4 right-4 text-right text-cream">
-                              <span className="block text-[10px] uppercase tracking-[0.18em] text-cream/75">
-                                Est. From
-                              </span>
-                              <span className="font-serif text-xl font-semibold text-gold-light">
-                                {formatPrice(cabana.priceUSD, cabana.priceLKR)}
+                            {/* Rates Announced Soon Badge (hides price estimates on upcoming cabanas) */}
+                            <div className="absolute bottom-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-[#C88A55]/45 bg-forest-950/75 px-3 py-1 text-[11px] font-semibold tracking-wide text-gold-light backdrop-blur-md">
+                              <Sparkles className="h-3 w-3 shrink-0 text-[#C88A55]" />
+                              <span>
+                                {cabana.status === 'Coming Soon'
+                                  ? 'Rates Announced Soon'
+                                  : 'Temporarily Unavailable'}
                               </span>
                             </div>
                           </div>

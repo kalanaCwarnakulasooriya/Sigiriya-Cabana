@@ -13,6 +13,9 @@ import type { SiteSettings } from '@/types';
 const LEGACY_DEFAULT_HERO_IMAGE =
   'https://images.unsplash.com/photo-1586611292717-f828b167408c?auto=format&fit=crop&w=1920&q=80';
 
+const LEGACY_DEFAULT_HERO_SUBTITLE =
+  'Three architectural forest cabanas nestled in Sri Lanka’s Cultural Triangle — where ancient wilderness meets unhurried luxury.';
+
 export const DEFAULT_HERO_IMAGE =
   'https://images.unsplash.com/photo-1705730639696-fa4fda20e008?auto=format&fit=crop&w=2400&q=85';
 
@@ -22,7 +25,7 @@ export const FALLBACK_SETTINGS: SiteSettings = {
   contactEmail: 'reservations@sigiriyacabana.lk',
   heroTitle: 'Eco-Luxury Sanctuary Beneath Sigiriya Rock',
   heroSubtitle:
-    'Three architectural forest cabanas nestled in Sri Lanka’s Cultural Triangle — where ancient wilderness meets unhurried luxury.',
+    'An intimate forest retreat in Sri Lanka’s Cultural Triangle — our flagship Lion Rock Canopy Cabana is open now for Phase 1 bookings, with two more architectural sanctuaries coming soon.',
   heroImage: DEFAULT_HERO_IMAGE,
 };
 
@@ -46,6 +49,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setSettings((prev) => ({
         ...prev,
         ...remoteSettings,
+        heroSubtitle:
+          !remoteSettings.heroSubtitle ||
+          remoteSettings.heroSubtitle === LEGACY_DEFAULT_HERO_SUBTITLE
+            ? FALLBACK_SETTINGS.heroSubtitle
+            : remoteSettings.heroSubtitle,
         heroImage:
           !remoteSettings.heroImage ||
           remoteSettings.heroImage === LEGACY_DEFAULT_HERO_IMAGE

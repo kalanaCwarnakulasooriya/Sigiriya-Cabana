@@ -19,13 +19,18 @@ export const LEGACY_DEFAULT_HERO_IMAGE =
 export const DEFAULT_HERO_IMAGE =
   'https://images.unsplash.com/photo-1705730639696-fa4fda20e008?auto=format&fit=crop&w=2400&q=85';
 
+export const LEGACY_DEFAULT_HERO_SUBTITLE =
+  'Three architectural forest cabanas nestled in Sri Lanka’s Cultural Triangle — where ancient wilderness meets unhurried luxury.';
+
+export const DEFAULT_HERO_SUBTITLE =
+  'An intimate forest retreat in Sri Lanka’s Cultural Triangle — our flagship Lion Rock Canopy Cabana is open now for Phase 1 bookings, with two more architectural sanctuaries coming soon.';
+
 export const DEFAULT_SETTINGS: ISettings = {
   usdToLkrRate: 300,
   whatsappNumber: '+94771234567',
   contactEmail: 'reservations@sigiriyacabana.lk',
   heroTitle: 'Eco-Luxury Sanctuary Beneath Sigiriya Rock',
-  heroSubtitle:
-    'Three architectural forest cabanas nestled in Sri Lanka’s Cultural Triangle — where ancient wilderness meets unhurried luxury.',
+  heroSubtitle: DEFAULT_HERO_SUBTITLE,
   heroImage: DEFAULT_HERO_IMAGE,
 };
 

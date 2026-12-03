@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import {
   DEFAULT_SETTINGS,
   LEGACY_DEFAULT_HERO_IMAGE,
+  LEGACY_DEFAULT_HERO_SUBTITLE,
   Settings,
 } from '../models';
 import { AppError } from '../utils/AppError';
@@ -11,9 +12,19 @@ const getOrCreateSettings = async () => {
   let settings = await Settings.findOne();
   if (!settings) {
     settings = await Settings.create(DEFAULT_SETTINGS);
-  } else if (settings.heroImage === LEGACY_DEFAULT_HERO_IMAGE) {
-    settings.heroImage = DEFAULT_SETTINGS.heroImage;
-    await settings.save();
+  } else {
+    let dirty = false;
+    if (settings.heroImage === LEGACY_DEFAULT_HERO_IMAGE) {
+      settings.heroImage = DEFAULT_SETTINGS.heroImage;
+      dirty = true;
+    }
+    if (settings.heroSubtitle === LEGACY_DEFAULT_HERO_SUBTITLE) {
+      settings.heroSubtitle = DEFAULT_SETTINGS.heroSubtitle;
+      dirty = true;
+    }
+    if (dirty) {
+      await settings.save();
+    }
   }
   return settings;
 };

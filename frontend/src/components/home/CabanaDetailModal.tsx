@@ -55,9 +55,13 @@ export function CabanaDetailModal({
 
   const images =
     cabana && cabana.images.length > 0
-      ? cabana.images
+      ? cabana.images.map((img) =>
+          img.includes('photo-1602002418082-a4443e081dd1')
+            ? 'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80'
+            : img
+        )
       : [
-          'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80',
+          'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80',
         ];
 
   const nights = activeSearch
@@ -197,20 +201,37 @@ export function CabanaDetailModal({
                   </div>
 
                   <div className="rounded-2xl border border-forest/10 bg-white px-5 py-3 text-right">
-                    <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-charcoal-muted">
-                      Nightly Rate
-                    </span>
-                    <span className="font-serif text-3xl font-semibold text-forest">
-                      {formatPrice(cabana.priceUSD, cabana.priceLKR)}
-                    </span>
-                    {nights > 0 && cabana.status === 'Available' && (
-                      <span className="block text-xs font-medium text-terracotta-700">
-                        {nights} nights:{' '}
-                        {formatPrice(
-                          cabana.priceUSD * nights,
-                          cabana.priceLKR * nights
+                    {cabana.status === 'Available' ? (
+                      <>
+                        <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-charcoal-muted">
+                          Nightly Rate
+                        </span>
+                        <span className="font-serif text-3xl font-semibold text-forest">
+                          {formatPrice(cabana.priceUSD, cabana.priceLKR)}
+                        </span>
+                        {nights > 0 && (
+                          <span className="block text-xs font-medium text-terracotta-700">
+                            {nights} {nights === 1 ? 'night' : 'nights'}:{' '}
+                            {formatPrice(
+                              cabana.priceUSD * nights,
+                              cabana.priceLKR * nights
+                            )}
+                          </span>
                         )}
-                      </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-terracotta-600">
+                          {cabana.status === 'Coming Soon'
+                            ? 'Opening Soon'
+                            : cabana.status}
+                        </span>
+                        <span className="mt-0.5 block font-serif text-2xl font-semibold text-forest">
+                          {cabana.status === 'Coming Soon'
+                            ? 'Rates Announced Soon'
+                            : 'Temporarily Unavailable'}
+                        </span>
+                      </>
                     )}
                   </div>
                 </div>
