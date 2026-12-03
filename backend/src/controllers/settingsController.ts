@@ -1,5 +1,9 @@
 import { Request, Response } from 'express';
-import { DEFAULT_SETTINGS, Settings } from '../models';
+import {
+  DEFAULT_SETTINGS,
+  LEGACY_DEFAULT_HERO_IMAGE,
+  Settings,
+} from '../models';
 import { AppError } from '../utils/AppError';
 import { asyncHandler } from '../utils/asyncHandler';
 
@@ -7,6 +11,9 @@ const getOrCreateSettings = async () => {
   let settings = await Settings.findOne();
   if (!settings) {
     settings = await Settings.create(DEFAULT_SETTINGS);
+  } else if (settings.heroImage === LEGACY_DEFAULT_HERO_IMAGE) {
+    settings.heroImage = DEFAULT_SETTINGS.heroImage;
+    await settings.save();
   }
   return settings;
 };

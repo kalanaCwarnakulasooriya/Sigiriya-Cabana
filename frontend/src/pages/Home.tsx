@@ -82,6 +82,7 @@ export function Home() {
   return (
     <>
       <HeroSection
+        cabanas={cabanas}
         initialSearch={defaultSearch}
         onCheckAvailability={handleCheckAvailability}
       />

@@ -5,6 +5,7 @@ import {
   Cabana,
   DEFAULT_SETTINGS,
   ICabana,
+  LEGACY_DEFAULT_HERO_IMAGE,
   Settings,
 } from './models';
 
@@ -111,6 +112,10 @@ export const seedDatabase = async (): Promise<void> => {
   if (!existingSettings) {
     await Settings.create(DEFAULT_SETTINGS);
     console.log('[Seed] Created default site settings');
+  } else if (existingSettings.heroImage === LEGACY_DEFAULT_HERO_IMAGE) {
+    existingSettings.heroImage = DEFAULT_SETTINGS.heroImage;
+    await existingSettings.save();
+    console.log('[Seed] Upgraded legacy default hero image to Sigiriya Lion Rock');
   } else {
     console.log('[Seed] Site settings already exist — skipping');
   }

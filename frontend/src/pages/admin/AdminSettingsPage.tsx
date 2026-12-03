@@ -265,9 +265,9 @@ export function AdminSettingsPage() {
                 <SmartImage
                   src={heroImage}
                   alt="Hero preview"
-                  className="h-full w-full object-cover opacity-55"
+                  className="h-full w-full object-cover opacity-75"
                 />
-                <div className="absolute inset-0 bg-gradient-to-b from-forest-950/60 via-forest-950/40 to-forest-950/80" />
+                <div className="absolute inset-0 bg-gradient-to-b from-forest-950/55 via-forest-950/25 to-forest-950/70" />
                 <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
                   <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-gold-light">
                     Homepage Preview

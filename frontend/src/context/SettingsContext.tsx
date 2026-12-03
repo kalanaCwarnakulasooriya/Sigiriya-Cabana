@@ -10,6 +10,12 @@ import {
 import { fetchSiteSettings } from '@/api/endpoints';
 import type { SiteSettings } from '@/types';
 
+const LEGACY_DEFAULT_HERO_IMAGE =
+  'https://images.unsplash.com/photo-1586611292717-f828b167408c?auto=format&fit=crop&w=1920&q=80';
+
+export const DEFAULT_HERO_IMAGE =
+  'https://images.unsplash.com/photo-1705730639696-fa4fda20e008?auto=format&fit=crop&w=2400&q=85';
+
 export const FALLBACK_SETTINGS: SiteSettings = {
   usdToLkrRate: 300,
   whatsappNumber: '+94771234567',
@@ -17,8 +23,7 @@ export const FALLBACK_SETTINGS: SiteSettings = {
   heroTitle: 'Eco-Luxury Sanctuary Beneath Sigiriya Rock',
   heroSubtitle:
     'Three architectural forest cabanas nestled in Sri Lanka’s Cultural Triangle — where ancient wilderness meets unhurried luxury.',
-  heroImage:
-    'https://images.unsplash.com/photo-1586611292717-f828b167408c?auto=format&fit=crop&w=1920&q=80',
+  heroImage: DEFAULT_HERO_IMAGE,
 };
 
 interface SettingsContextValue {
@@ -41,6 +46,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setSettings((prev) => ({
         ...prev,
         ...remoteSettings,
+        heroImage:
+          !remoteSettings.heroImage ||
+          remoteSettings.heroImage === LEGACY_DEFAULT_HERO_IMAGE
+            ? FALLBACK_SETTINGS.heroImage
+            : remoteSettings.heroImage,
         usdToLkrRate:
           remoteSettings.usdToLkrRate && remoteSettings.usdToLkrRate > 0
             ? remoteSettings.usdToLkrRate

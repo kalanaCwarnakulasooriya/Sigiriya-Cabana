@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -9,10 +9,11 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
-import { useSettings } from '@/context/SettingsContext';
+import { DEFAULT_HERO_IMAGE, useSettings } from '@/context/SettingsContext';
 import { useCurrency } from '@/context/CurrencyContext';
 import { resolveMediaUrl } from '@/api/client';
 import { calculateNights, formatInputDate } from '@/utils/resortHelpers';
+import type { Cabana } from '@/types';
 
 export interface AvailabilitySearch {
   checkIn: string;
@@ -21,19 +22,21 @@ export interface AvailabilitySearch {
 }
 
 interface HeroSectionProps {
+  cabanas?: Cabana[];
   initialSearch: AvailabilitySearch;
   onCheckAvailability: (search: AvailabilitySearch) => void;
 }
 
-const FALLBACK_HERO =
-  'https://images.unsplash.com/photo-1586611292717-f828b167408c?auto=format&fit=crop&w=1920&q=80';
+const FALLBACK_HERO = DEFAULT_HERO_IMAGE;
+const FALLBACK_NIGHTLY_USD = 240;
 
 export function HeroSection({
+  cabanas = [],
   initialSearch,
   onCheckAvailability,
 }: HeroSectionProps) {
   const { settings } = useSettings();
-  const { formatPrice } = useCurrency();
+  const { currency, usdToLkrRate, formatPrice } = useCurrency();
 
   const todayStr = formatInputDate(new Date());
   const [checkIn, setCheckIn] = useState(initialSearch.checkIn);
@@ -41,9 +44,41 @@ export function HeroSection({
   const [guests, setGuests] = useState(initialSearch.guests);
   const [bgFailed, setBgFailed] = useState(false);
 
+  useEffect(() => {
+    setBgFailed(false);
+  }, [settings.heroImage]);
+
   const heroImageUrl = bgFailed
     ? FALLBACK_HERO
     : resolveMediaUrl(settings.heroImage) || FALLBACK_HERO;
+
+  const lowestRateCabana = useMemo(() => {
+    const validCabanas = cabanas.filter((c) => c.priceUSD > 0);
+    if (validCabanas.length === 0) return null;
+
+    const available = validCabanas.filter((c) => c.status === 'Available');
+    const pool = available.length > 0 ? available : validCabanas;
+
+    return pool.reduce((lowest, current) => {
+      const lowestVal =
+        currency === 'LKR'
+          ? lowest.priceLKR > 0
+            ? lowest.priceLKR
+            : lowest.priceUSD * usdToLkrRate
+          : lowest.priceUSD;
+      const currentVal =
+        currency === 'LKR'
+          ? current.priceLKR > 0
+            ? current.priceLKR
+            : current.priceUSD * usdToLkrRate
+          : current.priceUSD;
+      return currentVal < lowestVal ? current : lowest;
+    });
+  }, [cabanas, currency, usdToLkrRate]);
+
+  const startingRateLabel = lowestRateCabana
+    ? formatPrice(lowestRateCabana.priceUSD, lowestRateCabana.priceLKR)
+    : formatPrice(FALLBACK_NIGHTLY_USD);
 
   const nights = calculateNights(checkIn, checkOut);
 
@@ -77,10 +112,10 @@ export function HeroSection({
 
       {/* Scenic Background Layer */}
       <div
-        className="absolute inset-0 scale-105 bg-cover bg-center opacity-60 transition-opacity duration-700"
+        className="absolute inset-0 scale-105 bg-cover bg-center opacity-80 transition-opacity duration-700"
         style={{ backgroundImage: `url("${heroImageUrl}")` }}
       />
-      <div className="absolute inset-0 bg-gradient-to-b from-forest-950/80 via-forest-950/40 to-forest-950/90" />
+      <div className="absolute inset-0 bg-gradient-to-b from-forest-950/65 via-forest-950/25 to-forest-950/75" />
 
       {/* Main Hero Copy */}
       <div className="container-luxury relative z-10 my-auto flex flex-col items-center text-center">
@@ -90,30 +125,32 @@ export function HeroSection({
           transition={{ duration: 0.75, ease: 'easeOut' }}
           className="max-w-4xl"
         >
-          <span className="inline-flex items-center gap-2 rounded-full border border-gold/40 bg-forest-950/45 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.24em] text-gold-light backdrop-blur-md">
-            <Leaf className="h-3.5 w-3.5" />
-            Sigiriya, Sri Lanka &middot; Boutique Eco-Luxury Retreat
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#C88A55]/50 bg-forest-950/55 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-cream backdrop-blur-md">
+            <Leaf className="h-3.5 w-3.5 shrink-0 text-[#C88A55]" />
+            <span>SIGIRIYA, SRI LANKA &bull; NOW OPEN FOR BOOKINGS</span>
           </span>
 
-          <h1 className="mt-6 font-serif text-4xl font-medium leading-[1.08] text-cream drop-shadow-sm sm:text-6xl lg:text-7xl">
+          <h1 className="mt-6 font-serif text-4xl font-medium leading-[1.08] text-cream drop-shadow-[0_2px_12px_rgba(11,24,20,0.55)] sm:text-6xl lg:text-7xl">
             {settings.heroTitle}
           </h1>
 
-          <p className="mx-auto mt-6 max-w-2xl text-base font-light leading-relaxed text-cream/85 sm:text-lg">
+          <p className="mx-auto mt-6 max-w-2xl text-base font-light leading-relaxed text-cream/95 drop-shadow-[0_1px_6px_rgba(11,24,20,0.5)] sm:text-lg">
             {settings.heroSubtitle}
           </p>
 
           {/* Subtle Resort Highlights */}
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-medium tracking-wide text-cream/80 sm:text-sm">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2.5 text-xs font-medium tracking-wide text-cream/95 drop-shadow-[0_1px_6px_rgba(11,24,20,0.55)] sm:text-sm">
             <span className="inline-flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5 text-gold-light" />7 mins to
-              Sigiriya Lion Rock
+              <MapPin className="h-4 w-4 shrink-0 text-[#C88A55]" />
+              <span>7 mins to Sigiriya Lion Rock</span>
             </span>
-            <span className="hidden h-1 w-1 rounded-full bg-gold/60 sm:inline-block" />
+            <span className="hidden h-1 w-1 rounded-full bg-[#C88A55]/80 sm:inline-block" />
             <span className="inline-flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-gold-light" />
-              From {formatPrice(240)} / night &middot; Organic Breakfast
-              Included
+              <Sparkles className="h-4 w-4 shrink-0 text-[#C88A55]" />
+              <span>
+                From {startingRateLabel} / night &middot; Organic Breakfast
+                Included
+              </span>
             </span>
           </div>
         </motion.div>
@@ -124,9 +161,9 @@ export function HeroSection({
           initial={{ opacity: 0, y: 28 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 0.2, ease: 'easeOut' }}
-          className="mt-12 w-full max-w-4xl rounded-3xl border border-white/20 bg-cream/95 p-3 text-left text-charcoal shadow-2xl backdrop-blur-xl sm:p-4"
+          className="mt-12 w-full max-w-5xl rounded-3xl border border-white/25 bg-cream/95 p-3 text-left text-charcoal shadow-2xl backdrop-blur-xl sm:p-4"
         >
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-center">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-stretch">
             {/* Check-in */}
             <label className="flex flex-col rounded-2xl bg-white px-4 py-3 ring-1 ring-forest/10 transition-all focus-within:ring-2 focus-within:ring-terracotta lg:col-span-3">
               <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-charcoal-muted">
@@ -160,7 +197,7 @@ export function HeroSection({
             </label>
 
             {/* Guests */}
-            <label className="flex flex-col rounded-2xl bg-white px-4 py-3 ring-1 ring-forest/10 transition-all focus-within:ring-2 focus-within:ring-terracotta lg:col-span-3">
+            <label className="flex flex-col rounded-2xl bg-white px-4 py-3 ring-1 ring-forest/10 transition-all focus-within:ring-2 focus-within:ring-terracotta lg:col-span-2">
               <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-charcoal-muted">
                 <Users className="h-3.5 w-3.5 text-terracotta" />
                 Guests
@@ -179,16 +216,18 @@ export function HeroSection({
             </label>
 
             {/* CTA */}
-            <div className="lg:col-span-3">
+            <div className="lg:col-span-4">
               <button
                 type="submit"
-                className="btn-terracotta h-full w-full rounded-2xl py-4 text-sm font-semibold shadow-gold-glow"
+                className="btn-terracotta group inline-flex h-full w-full items-center justify-center gap-2 whitespace-nowrap rounded-2xl px-5 py-4 text-sm font-semibold shadow-gold-glow"
               >
                 <span>
                   Check Availability
-                  {nights > 0 ? ` (${nights}N)` : ''}
+                  {nights > 0
+                    ? ` (${nights} ${nights === 1 ? 'Night' : 'Nights'})`
+                    : ''}
                 </span>
-                <ArrowRight className="h-4 w-4" />
+                <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
               </button>
             </div>
           </div>
@@ -202,7 +241,7 @@ export function HeroSection({
         animate={{ opacity: 1 }}
         transition={{ delay: 1, duration: 0.6 }}
         aria-label="Scroll to Our Cabanas"
-        className="relative z-10 mx-auto mt-8 hidden flex-col items-center gap-1 text-[11px] uppercase tracking-[0.22em] text-cream/70 transition-colors hover:text-gold-light sm:inline-flex"
+        className="relative z-10 mx-auto mt-8 hidden flex-col items-center gap-1 text-[11px] uppercase tracking-[0.22em] text-cream/85 drop-shadow-[0_1px_4px_rgba(11,24,20,0.5)] transition-colors hover:text-[#C88A55] sm:inline-flex"
       >
         <span>Explore Sanctuaries</span>
         <ChevronDown className="h-4 w-4 animate-bounce" />

@@ -13,6 +13,12 @@ export interface ISettings {
 
 export interface ISettingsDocument extends ISettings, Document {}
 
+export const LEGACY_DEFAULT_HERO_IMAGE =
+  'https://images.unsplash.com/photo-1586611292717-f828b167408c?auto=format&fit=crop&w=1920&q=80';
+
+export const DEFAULT_HERO_IMAGE =
+  'https://images.unsplash.com/photo-1705730639696-fa4fda20e008?auto=format&fit=crop&w=2400&q=85';
+
 export const DEFAULT_SETTINGS: ISettings = {
   usdToLkrRate: 300,
   whatsappNumber: '+94771234567',
@@ -20,8 +26,7 @@ export const DEFAULT_SETTINGS: ISettings = {
   heroTitle: 'Eco-Luxury Sanctuary Beneath Sigiriya Rock',
   heroSubtitle:
     'Three architectural forest cabanas nestled in Sri Lanka’s Cultural Triangle — where ancient wilderness meets unhurried luxury.',
-  heroImage:
-    'https://images.unsplash.com/photo-1586611292717-f828b167408c?auto=format&fit=crop&w=1920&q=80',
+  heroImage: DEFAULT_HERO_IMAGE,
 };
 
 const settingsSchema = new Schema<ISettingsDocument>(
