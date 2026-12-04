@@ -27,6 +27,15 @@ export const FALLBACK_SETTINGS: SiteSettings = {
   heroSubtitle:
     'An intimate forest retreat in Sri Lanka’s Cultural Triangle — our flagship Lion Rock Canopy Cabana is open now for Phase 1 bookings, with two more architectural sanctuaries coming soon.',
   heroImage: DEFAULT_HERO_IMAGE,
+  propertyAddress:
+    'Sigiriya Sanctuary Road, Kimbissa, Sigiriya 21120, Sri Lanka',
+  mapCoordinates: '7.9368356,80.7249723',
+  mapPinUrl:
+    "https://www.google.com/maps/place/7%C2%B056'12.6%22N+80%C2%B043'29.9%22E/@7.9368356,80.7223974,17z",
+  checkInTime: '2:00 PM',
+  checkOutTime: '11:00 AM',
+  instagramUrl: '',
+  facebookUrl: '',
 };
 
 interface SettingsContextValue {

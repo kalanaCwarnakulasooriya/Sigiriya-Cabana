@@ -24,6 +24,7 @@ import {
   getAmenityIcon,
   normalizeAmenityLabel,
   normalizeCabanaDescription,
+  sanitizeTropicalCabanaImage,
 } from '@/utils/resortHelpers';
 import type { AvailabilitySearch } from './HeroSection';
 import type { Cabana } from '@/types';
@@ -42,18 +43,9 @@ interface QuickSpecItem {
 
 const FALLBACK_JUNGLE_IMAGE =
   'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
-const KANDALAMA_FOREST_INTERIOR_IMAGE =
-  '/images/kandalama-treehouse-interior.jpg';
 
-const sanitizeCabanaImage = (img: string): string => {
-  if (img.includes('photo-1602002418082-a4443e081dd1')) {
-    return FALLBACK_JUNGLE_IMAGE;
-  }
-  if (img.includes('photo-1596394516093-501ba68a0ba6')) {
-    return KANDALAMA_FOREST_INTERIOR_IMAGE;
-  }
-  return img;
-};
+const sanitizeCabanaImage = (img: string): string =>
+  sanitizeTropicalCabanaImage(img);
 
 const getQuickSpecs = (cabana: Cabana): QuickSpecItem[] => {
   const guestSpec: QuickSpecItem = {

@@ -12,10 +12,31 @@ import { AppError } from '../utils/AppError';
 import { asyncHandler } from '../utils/asyncHandler';
 import { roundCurrency, slugify } from '../utils/pricingUtils';
 
-const LEGACY_OCEAN_VILLA_IMAGE =
-  'https://images.unsplash.com/photo-1602002418082-a4443e081dd1?auto=format&fit=crop&w=1400&q=80';
-const JUNGLE_VILLA_IMAGE =
-  'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
+const COASTAL_IMAGE_REPLACEMENTS: Record<string, string> = {
+  'https://images.unsplash.com/photo-1602002418082-a4443e081dd1?auto=format&fit=crop&w=1400&q=80':
+    'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80',
+  'https://images.unsplash.com/photo-1596394516093-501ba68a0ba6?auto=format&fit=crop&w=1400&q=80':
+    '/images/kandalama-treehouse-interior.jpg',
+  'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=1400&q=80':
+    '/images/kandalama-treehouse-interior.jpg',
+  'https://images.unsplash.com/photo-1584132967334-10e028bd69f7?auto=format&fit=crop&w=1400&q=80':
+    '/images/ceylon-bed-tea-veranda.jpg',
+  'https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1400&q=80':
+    'https://images.unsplash.com/photo-1675657144236-37e527572cae?auto=format&fit=crop&w=1400&q=80',
+};
+
+const LEGACY_BREAKFAST_AMENITY = 'Complimentary Organic Ceylon Breakfast';
+const UPDATED_BED_TEA_AMENITY = 'Complimentary Morning Ceylon Bed Tea';
+const LEGACY_DINNER_SENTENCE =
+  'Gather on your private deck for wood-fired Sri Lankan dinners beneath the Sigiriya stars.';
+const LEGACY_DINNER_SENTENCE_ALT =
+  'Tailored for families or small retreats, it features a dedicated dining deck for private wood-fired Sri Lankan rice & curry dinners beneath a canopy of stars.';
+const LEGACY_BREAKFAST_SENTENCE =
+  'Includes daily organic Sri Lankan breakfast served on your timber veranda.';
+const UPDATED_BED_TEA_SENTENCE =
+  'Wake up to complimentary single-estate Ceylon bed tea served on your private timber veranda.';
+const UPDATED_VILLA_BED_TEA_SENTENCE =
+  'Wake to complimentary morning Ceylon bed tea on your shaded veranda overlooking the tranquil Sigiriya forest canopy.';
 
 const isValidStatus = (status: unknown): status is CabanaStatus => {
   return (
@@ -44,12 +65,49 @@ export const getAllCabanas = asyncHandler(
 
     const cabanas = await Cabana.find(filter).sort({ createdAt: 1 });
 
-    // Upgrade legacy coastal placeholder photo to inland jungle eco-villa if still stored
+    // Upgrade legacy coastal placeholder photos & breakfast/dinner copy if still stored
     for (const cabana of cabanas) {
-      if (cabana.images.includes(LEGACY_OCEAN_VILLA_IMAGE)) {
-        cabana.images = cabana.images.map((img) =>
-          img === LEGACY_OCEAN_VILLA_IMAGE ? JUNGLE_VILLA_IMAGE : img
+      let dirty = false;
+
+      const upgradedImages = cabana.images.map(
+        (img) => COASTAL_IMAGE_REPLACEMENTS[img] ?? img
+      );
+      if (
+        upgradedImages.some((img, idx) => img !== cabana.images[idx])
+      ) {
+        cabana.images = Array.from(new Set(upgradedImages));
+        dirty = true;
+      }
+
+      if (cabana.description.includes(LEGACY_BREAKFAST_SENTENCE)) {
+        cabana.description = cabana.description.replace(
+          LEGACY_BREAKFAST_SENTENCE,
+          UPDATED_BED_TEA_SENTENCE
         );
+        dirty = true;
+      }
+      if (cabana.description.includes(LEGACY_DINNER_SENTENCE)) {
+        cabana.description = cabana.description.replace(
+          LEGACY_DINNER_SENTENCE,
+          UPDATED_VILLA_BED_TEA_SENTENCE
+        );
+        dirty = true;
+      }
+      if (cabana.description.includes(LEGACY_DINNER_SENTENCE_ALT)) {
+        cabana.description = cabana.description.replace(
+          LEGACY_DINNER_SENTENCE_ALT,
+          UPDATED_VILLA_BED_TEA_SENTENCE
+        );
+        dirty = true;
+      }
+      if (cabana.amenities.includes(LEGACY_BREAKFAST_AMENITY)) {
+        cabana.amenities = cabana.amenities.map((a) =>
+          a === LEGACY_BREAKFAST_AMENITY ? UPDATED_BED_TEA_AMENITY : a
+        );
+        dirty = true;
+      }
+
+      if (dirty) {
         await cabana.save();
       }
     }

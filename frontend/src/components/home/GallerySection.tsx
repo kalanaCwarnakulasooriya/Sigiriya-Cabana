@@ -7,20 +7,22 @@ import {
   Expand,
   X,
 } from 'lucide-react';
+import { fetchGalleryItems } from '@/api/endpoints';
 import { SmartImage } from '@/components/common/SmartImage';
-import type { Cabana } from '@/types';
+import { sanitizeTropicalCabanaImage } from '@/utils/resortHelpers';
+import type { Cabana, GalleryCategory, GalleryItem } from '@/types';
 
-type GalleryCategory = 'All' | 'Cabana' | 'Nature & Views' | 'Tea & Rituals';
+type GalleryFilterCategory = 'All' | GalleryCategory;
 
 interface GalleryPhoto {
   id: string;
   src: string;
   title: string;
-  category: Exclude<GalleryCategory, 'All'>;
+  category: GalleryCategory;
   aspectClass?: string;
 }
 
-const CATEGORIES: GalleryCategory[] = [
+const CATEGORIES: GalleryFilterCategory[] = [
   'All',
   'Cabana',
   'Nature & Views',
@@ -36,8 +38,8 @@ const CURATED_CABANA_FALLBACKS: GalleryPhoto[] = [
   },
   {
     id: 'curated-cabana-2',
-    src: 'https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1400&q=80',
-    title: 'Private Plunge Pool & Sun Deck',
+    src: 'https://images.unsplash.com/photo-1675657144236-37e527572cae?auto=format&fit=crop&w=1400&q=80',
+    title: 'Private Jungle Plunge Pool & Sun Deck',
     category: 'Cabana',
   },
   {
@@ -108,11 +110,43 @@ interface GallerySectionProps {
 }
 
 export function GallerySection({ cabanas }: GallerySectionProps) {
-  const [activeCategory, setActiveCategory] = useState<GalleryCategory>('All');
+  const [activeCategory, setActiveCategory] =
+    useState<GalleryFilterCategory>('All');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [remoteItems, setRemoteItems] = useState<GalleryItem[] | null>(null);
 
-  // Build a perfectly balanced 9-photo gallery (3 Cabana, 3 Nature & Views, 3 Tea & Rituals)
+  useEffect(() => {
+    let cancelled = false;
+    fetchGalleryItems(true)
+      .then((items) => {
+        if (!cancelled) {
+          setRemoteItems(items);
+        }
+      })
+      .catch(() => {
+        // Fallback to curated local gallery when offline
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Use Admin-managed Gallery items when loaded; otherwise gracefully fall back to curated defaults
   const allPhotos = useMemo<GalleryPhoto[]>(() => {
+    if (remoteItems !== null) {
+      return remoteItems.map((item, idx) => ({
+        id: item._id,
+        src: sanitizeTropicalCabanaImage(item.imageUrl),
+        title: item.title,
+        category: item.category,
+        aspectClass:
+          remoteItems.length === 9 && TALL_BENTO_INDICES.has(idx)
+            ? 'sm:row-span-2'
+            : undefined,
+      }));
+    }
+
     const seen = new Set<string>();
     const cabanaPhotos: GalleryPhoto[] = [];
 
@@ -155,7 +189,7 @@ export function GallerySection({ cabanas }: GallerySectionProps) {
       ...photo,
       aspectClass: TALL_BENTO_INDICES.has(idx) ? 'sm:row-span-2' : undefined,
     }));
-  }, [cabanas]);
+  }, [cabanas, remoteItems]);
 
   const filteredPhotos = useMemo(() => {
     if (activeCategory === 'All') return allPhotos;

@@ -40,6 +40,12 @@ export function Footer() {
 
   const instagramUrl = settings.instagramUrl?.trim() || '';
   const facebookUrl = settings.facebookUrl?.trim() || '';
+  const propertyAddress =
+    settings.propertyAddress?.trim() ||
+    'Sigiriya Sanctuary Road, Kimbissa, Sigiriya 21120, Sri Lanka';
+  const mapPinUrl = settings.mapPinUrl?.trim() || PROPERTY_GOOGLE_MAPS_URL;
+  const checkInTime = settings.checkInTime?.trim() || '2:00 PM';
+  const checkOutTime = settings.checkOutTime?.trim() || '11:00 AM';
 
   const socialLinks = [
     ...(instagramUrl
@@ -154,20 +160,18 @@ export function Footer() {
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-terracotta-300" />
                 <a
-                  href={PROPERTY_GOOGLE_MAPS_URL}
+                  href={mapPinUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="underline-offset-4 transition-colors hover:text-gold-light hover:underline"
                 >
-                  Sigiriya Sanctuary Road, Kimbissa,
-                  <br />
-                  Sigiriya 21120, Sri Lanka
+                  {propertyAddress}
                 </a>
               </li>
               <li className="flex items-start gap-2.5">
                 <Clock className="mt-0.5 h-4 w-4 shrink-0 text-terracotta-300" />
                 <span>
-                  Check-in: 2:00 PM &middot; Check-out: 11:00 AM
+                  Check-in: {checkInTime} &middot; Check-out: {checkOutTime}
                 </span>
               </li>
               <li className="flex items-start gap-2.5">

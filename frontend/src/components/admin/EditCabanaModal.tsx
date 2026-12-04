@@ -11,19 +11,30 @@ import {
   X,
 } from 'lucide-react';
 import {
+  createCabana,
   deleteUploadedImage,
   updateCabana,
   uploadMultipleImages,
 } from '@/api/adminEndpoints';
 import { extractApiErrorMessage } from '@/api/client';
-import { useSettings } from '@/context/SettingsContext';
+import { useCurrency } from '@/context/CurrencyContext';
+import {
+  LuxurySelect,
+  type LuxurySelectOption,
+} from '@/components/LuxurySelect';
 import { SmartImage } from '@/components/common/SmartImage';
+import {
+  normalizeAmenityLabel,
+  normalizeCabanaDescription,
+  sanitizeTropicalCabanaImage,
+} from '@/utils/resortHelpers';
 import type { Cabana, CabanaStatus } from '@/types';
 
 interface EditCabanaModalProps {
+  isOpen: boolean;
   cabana: Cabana | null;
   onClose: () => void;
-  onSaved: (updated: Cabana) => void;
+  onSaved: (saved: Cabana, isNew: boolean) => void;
 }
 
 const PRESET_AMENITIES = [
@@ -41,19 +52,21 @@ const PRESET_AMENITIES = [
   'Dedicated Personal Butler Service',
 ];
 
-const STATUS_OPTIONS: CabanaStatus[] = [
-  'Available',
-  'Coming Soon',
-  'Maintenance',
+const STATUS_SELECT_OPTIONS: readonly LuxurySelectOption<CabanaStatus>[] = [
+  { value: 'Available', label: 'Available' },
+  { value: 'Coming Soon', label: 'Coming Soon' },
+  { value: 'Maintenance', label: 'Maintenance' },
 ];
 
 export function EditCabanaModal({
+  isOpen,
   cabana,
   onClose,
   onSaved,
 }: EditCabanaModalProps) {
-  const { settings } = useSettings();
+  const { usdToLkrRate } = useCurrency();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const isCreateMode = !cabana;
 
   const [name, setName] = useState('');
   const [tagline, setTagline] = useState('');
@@ -72,16 +85,34 @@ export function EditCabanaModal({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!cabana) return;
-    setName(cabana.name);
-    setTagline(cabana.tagline);
-    setDescription(cabana.description);
-    setPriceUSD(cabana.priceUSD);
-    setPriceLKR(cabana.priceLKR);
-    setMaxGuests(cabana.maxGuests);
-    setStatus(cabana.status);
-    setAmenities(cabana.amenities || []);
-    setImages(cabana.images || []);
+    if (!isOpen) return;
+
+    if (cabana) {
+      setName(cabana.name);
+      setTagline(cabana.tagline);
+      setDescription(normalizeCabanaDescription(cabana.description));
+      setPriceUSD(cabana.priceUSD);
+      setPriceLKR(Math.round(cabana.priceUSD * usdToLkrRate));
+      setMaxGuests(cabana.maxGuests);
+      setStatus(cabana.status);
+      setAmenities((cabana.amenities || []).map(normalizeAmenityLabel));
+      setImages((cabana.images || []).map(sanitizeTropicalCabanaImage));
+    } else {
+      setName('');
+      setTagline('');
+      setDescription('');
+      setPriceUSD(240);
+      setPriceLKR(Math.round(240 * usdToLkrRate));
+      setMaxGuests(2);
+      setStatus('Available');
+      setAmenities([
+        'Complimentary Morning Ceylon Bed Tea',
+        'High-Speed Starlink Wi-Fi',
+        'Solar-Powered Whisper A/C',
+      ]);
+      setImages([]);
+    }
+
     setCustomAmenity('');
     setExternalImageUrl('');
     setError(null);
@@ -95,7 +126,7 @@ export function EditCabanaModal({
       document.body.style.overflow = '';
       window.removeEventListener('keydown', onKey);
     };
-  }, [cabana, onClose]);
+  }, [isOpen, cabana, onClose, usdToLkrRate]);
 
   const allChecklistOptions = Array.from(
     new Set([...PRESET_AMENITIES, ...amenities])
@@ -173,7 +204,6 @@ export function EditCabanaModal({
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
-    if (!cabana) return;
     setError(null);
 
     if (!name.trim() || !tagline.trim() || !description.trim()) {
@@ -183,21 +213,33 @@ export function EditCabanaModal({
 
     setIsSaving(true);
     try {
-      const updated = await updateCabana(cabana._id, {
+      const payload = {
         name: name.trim(),
         tagline: tagline.trim(),
         description: description.trim(),
         priceUSD: Number(priceUSD),
-        priceLKR: Number(priceLKR),
+        priceLKR: Number(priceLKR) || Math.round(Number(priceUSD) * usdToLkrRate),
         maxGuests: Number(maxGuests),
         status,
         amenities,
         images,
-      });
-      onSaved(updated);
+      };
+
+      if (cabana) {
+        const updated = await updateCabana(cabana._id, payload);
+        onSaved(updated, false);
+      } else {
+        const created = await createCabana(payload);
+        onSaved(created, true);
+      }
       onClose();
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to update cabana.'));
+      setError(
+        extractApiErrorMessage(
+          err,
+          cabana ? 'Failed to update cabana.' : 'Failed to create new cabana.'
+        )
+      );
     } finally {
       setIsSaving(false);
     }
@@ -205,7 +247,7 @@ export function EditCabanaModal({
 
   return (
     <AnimatePresence>
-      {cabana && (
+      {isOpen && (
         <div
           role="dialog"
           aria-modal="true"
@@ -229,12 +271,14 @@ export function EditCabanaModal({
             {/* Header */}
             <div className="flex items-center justify-between border-b border-forest/10 bg-white px-6 py-4">
               <div>
-                <span className="eyebrow-label text-[10px]">Edit Cabana</span>
+                <span className="eyebrow-label text-[10px]">
+                  {isCreateMode ? 'New Sanctuary' : 'Edit Cabana'}
+                </span>
                 <h2
                   id="edit-cabana-heading"
                   className="font-serif text-2xl font-medium text-forest"
                 >
-                  {cabana.name}
+                  {isCreateMode ? 'Add New Cabana' : cabana.name}
                 </h2>
               </div>
               <button
@@ -267,22 +311,15 @@ export function EditCabanaModal({
                   />
                 </label>
 
-                <label className="block">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
-                    Availability Status
-                  </span>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as CabanaStatus)}
-                    className="mt-1 w-full rounded-xl border border-forest/15 bg-white px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:outline-none"
-                  >
-                    {STATUS_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <LuxurySelect
+                  id="cabana-availability-status"
+                  label="Availability Status"
+                  labelClassName="block text-xs font-semibold uppercase tracking-wider text-forest/80"
+                  variant="field"
+                  value={status}
+                  options={STATUS_SELECT_OPTIONS}
+                  onChange={setStatus}
+                />
 
                 <label className="block sm:col-span-2">
                   <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
@@ -323,7 +360,13 @@ export function EditCabanaModal({
                     step="1"
                     required
                     value={priceUSD}
-                    onChange={(e) => setPriceUSD(Number(e.target.value))}
+                    onChange={(e) => {
+                      const nextUsd = Number(e.target.value);
+                      setPriceUSD(nextUsd);
+                      if (Number.isFinite(nextUsd) && nextUsd >= 0) {
+                        setPriceLKR(Math.round(nextUsd * usdToLkrRate));
+                      }
+                    }}
                     className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2 text-sm font-semibold text-forest focus:border-terracotta focus:bg-white focus:outline-none"
                   />
                 </label>
@@ -336,13 +379,11 @@ export function EditCabanaModal({
                     <button
                       type="button"
                       onClick={() =>
-                        setPriceLKR(
-                          Math.round(priceUSD * settings.usdToLkrRate)
-                        )
+                        setPriceLKR(Math.round(priceUSD * usdToLkrRate))
                       }
                       className="text-[10px] font-semibold text-terracotta-700 hover:underline"
                     >
-                      Auto ({settings.usdToLkrRate}x)
+                      Auto ({usdToLkrRate.toFixed(2)}x)
                     </button>
                   </div>
                   <input
@@ -566,7 +607,13 @@ export function EditCabanaModal({
                   className="btn-terracotta disabled:opacity-60"
                 >
                   {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {isSaving ? 'Saving Changes...' : 'Save Cabana Changes'}
+                  {isSaving
+                    ? isCreateMode
+                      ? 'Creating Cabana...'
+                      : 'Saving Changes...'
+                    : isCreateMode
+                      ? 'Create Cabana'
+                      : 'Save Cabana Changes'}
                 </button>
               </div>
             </form>

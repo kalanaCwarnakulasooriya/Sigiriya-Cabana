@@ -2,11 +2,15 @@ import apiClient from './client';
 import type {
   AdminUser,
   ApiResponse,
+  Attraction,
+  AttractionIconKey,
   Booking,
   Cabana,
   CabanaStatus,
   Experience,
   ExperienceIconKey,
+  GalleryCategory,
+  GalleryItem,
   SiteSettings,
 } from '@/types';
 
@@ -52,6 +56,13 @@ export interface UpdateSettingsPayload {
   heroTitle: string;
   heroSubtitle: string;
   heroImage: string;
+  propertyAddress: string;
+  mapCoordinates: string;
+  mapPinUrl: string;
+  checkInTime: string;
+  checkOutTime: string;
+  instagramUrl: string;
+  facebookUrl: string;
 }
 
 export interface UpsertExperiencePayload {
@@ -62,6 +73,28 @@ export interface UpsertExperiencePayload {
   icon: ExperienceIconKey;
   isBookableAddon: boolean;
   isActive: boolean;
+  sortOrder?: number;
+}
+
+export interface UpsertAttractionPayload {
+  title: string;
+  subtitle: string;
+  description: string;
+  distance: string;
+  travelTime: string;
+  bestTime: string;
+  mapUrl: string;
+  imageUrl: string;
+  icon: AttractionIconKey;
+  isActive: boolean;
+  sortOrder?: number;
+}
+
+export interface UpsertGalleryItemPayload {
+  title: string;
+  category: GalleryCategory;
+  imageUrl: string;
+  isVisible: boolean;
   sortOrder?: number;
 }
 
@@ -96,6 +129,16 @@ export const changeAdminPassword = async (
 };
 
 // ---------- Cabanas ----------
+export const createCabana = async (
+  payload: UpdateCabanaPayload
+): Promise<Cabana> => {
+  const { data } = await apiClient.post<ApiResponse<Cabana>>(
+    '/cabanas',
+    payload
+  );
+  return data.data;
+};
+
 export const updateCabana = async (
   id: string,
   payload: UpdateCabanaPayload
@@ -116,6 +159,15 @@ export const updateCabanaStatus = async (
     { status }
   );
   return data.data;
+};
+
+export const deleteCabana = async (
+  id: string,
+  force = false
+): Promise<void> => {
+  await apiClient.delete(`/cabanas/${encodeURIComponent(id)}`, {
+    params: force ? { force: 'true' } : undefined,
+  });
 };
 
 // ---------- Bookings & Manual Blocks ----------
@@ -186,6 +238,58 @@ export const updateExperience = async (
 
 export const deleteExperience = async (id: string): Promise<void> => {
   await apiClient.delete(`/experiences/${encodeURIComponent(id)}`);
+};
+
+// ---------- Nearby Attractions ----------
+export const createAttraction = async (
+  payload: UpsertAttractionPayload
+): Promise<Attraction> => {
+  const { data } = await apiClient.post<ApiResponse<Attraction>>(
+    '/attractions',
+    payload
+  );
+  return data.data;
+};
+
+export const updateAttraction = async (
+  id: string,
+  payload: Partial<UpsertAttractionPayload>
+): Promise<Attraction> => {
+  const { data } = await apiClient.put<ApiResponse<Attraction>>(
+    `/attractions/${encodeURIComponent(id)}`,
+    payload
+  );
+  return data.data;
+};
+
+export const deleteAttraction = async (id: string): Promise<void> => {
+  await apiClient.delete(`/attractions/${encodeURIComponent(id)}`);
+};
+
+// ---------- Gallery ----------
+export const createGalleryItem = async (
+  payload: UpsertGalleryItemPayload
+): Promise<GalleryItem> => {
+  const { data } = await apiClient.post<ApiResponse<GalleryItem>>(
+    '/gallery',
+    payload
+  );
+  return data.data;
+};
+
+export const updateGalleryItem = async (
+  id: string,
+  payload: Partial<UpsertGalleryItemPayload>
+): Promise<GalleryItem> => {
+  const { data } = await apiClient.put<ApiResponse<GalleryItem>>(
+    `/gallery/${encodeURIComponent(id)}`,
+    payload
+  );
+  return data.data;
+};
+
+export const deleteGalleryItem = async (id: string): Promise<void> => {
+  await apiClient.delete(`/gallery/${encodeURIComponent(id)}`);
 };
 
 // ---------- Settings ----------

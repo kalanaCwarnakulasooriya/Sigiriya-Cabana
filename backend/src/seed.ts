@@ -2,8 +2,12 @@ import bcrypt from 'bcryptjs';
 import { connectDatabase, disconnectDatabase } from './config/db';
 import {
   Admin,
+  Attraction,
   Cabana,
+  DEFAULT_ATTRACTIONS,
+  DEFAULT_GALLERY_ITEMS,
   DEFAULT_SETTINGS,
+  GalleryItem,
   ICabana,
   LEGACY_DEFAULT_HERO_IMAGE,
   LEGACY_DEFAULT_HERO_SUBTITLE,
@@ -58,7 +62,7 @@ const SEED_CABANAS: ICabana[] = [
     ],
     images: [
       'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80',
-      'https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1400&q=80',
+      JUNGLE_VILLA_POOL_IMAGE,
       'https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1400&q=80',
     ],
     status: 'Available',
@@ -68,7 +72,7 @@ const SEED_CABANAS: ICabana[] = [
     slug: 'kandalama-mist-treehouse',
     tagline: 'Elevated timber sanctuary suspended in the jungle treetops',
     description:
-      'Suspended among century-old kumbuk and ebony trees, this secluded treehouse opens via woven rattan screens onto a wraparound stargazing deck. Unwind in a hand-carved copper soaking tub framed by zero-plastic eco-luxury.',
+      'Suspended among century-old kumbuk and ebony trees, this secluded treehouse opens via woven rattan screens onto a wraparound stargazing deck. Unwind in a hand-carved copper soaking tub with complimentary morning Ceylon bed tea framed by zero-plastic eco-luxury.',
     priceUSD: 285,
     priceLKR: 85500,
     maxGuests: 2,
@@ -84,8 +88,8 @@ const SEED_CABANAS: ICabana[] = [
       'Complimentary Bicycles for Village Trails',
     ],
     images: [
-      'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=1400&q=80',
       KANDALAMA_FOREST_INTERIOR_IMAGE,
+      JUNGLE_VILLA_IMAGE,
       'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1400&q=80',
     ],
     status: 'Coming Soon',
@@ -95,7 +99,7 @@ const SEED_CABANAS: ICabana[] = [
     slug: 'pidurangala-horizon-villa',
     tagline: 'Expansive architectural eco-pavilion overlooking sacred forest ridges',
     description:
-      'Our largest sanctuary pairs earthen tropical modernism with an infinity-edge salt plunge pool and dual indoor-outdoor lounging pavilions. Gather on your private deck for wood-fired Sri Lankan dinners beneath the Sigiriya stars.',
+      'Our largest sanctuary pairs earthen tropical modernism with an infinity-edge salt plunge pool and dual indoor-outdoor lounging pavilions. Wake to complimentary morning Ceylon bed tea on your shaded veranda overlooking the tranquil Sigiriya forest canopy.',
     priceUSD: 350,
     priceLKR: 105000,
     maxGuests: 4,
@@ -103,7 +107,7 @@ const SEED_CABANAS: ICabana[] = [
       'Infinity-Edge Salt Plunge Pool',
       'Panoramic Pidurangala Ridge Views',
       'Two Sleeping Pavilions (1 King + 2 Daybeds)',
-      'Private Outdoor Dining Pavilion',
+      'Private Timber Veranda Lounge',
       'Garden Rain Shower & Deep Stone Bath',
       'Solar-Powered Whisper A/C',
       UPDATED_BED_TEA_AMENITY,
@@ -113,7 +117,7 @@ const SEED_CABANAS: ICabana[] = [
     images: [
       JUNGLE_VILLA_IMAGE,
       JUNGLE_VILLA_POOL_IMAGE,
-      'https://images.unsplash.com/photo-1584132967334-10e028bd69f7?auto=format&fit=crop&w=1400&q=80',
+      '/images/ceylon-bed-tea-veranda.jpg',
     ],
     status: 'Coming Soon',
   },
@@ -345,6 +349,30 @@ export const seedDatabase = async (): Promise<void> => {
         );
       }
     }
+  }
+
+  // 4. Seed default Nearby Attractions (if empty)
+  const existingAttractionsCount = await Attraction.countDocuments();
+  if (existingAttractionsCount === 0) {
+    await Attraction.insertMany(DEFAULT_ATTRACTIONS);
+    await Settings.updateOne({}, { $set: { hasSeededAttractions: true } });
+    console.log(
+      `[Seed] Seeded ${DEFAULT_ATTRACTIONS.length} Sigiriya nearby attractions`
+    );
+  } else {
+    console.log('[Seed] Nearby attractions already exist — skipping');
+  }
+
+  // 5. Seed default Gallery items (if empty)
+  const existingGalleryCount = await GalleryItem.countDocuments();
+  if (existingGalleryCount === 0) {
+    await GalleryItem.insertMany(DEFAULT_GALLERY_ITEMS);
+    await Settings.updateOne({}, { $set: { hasSeededGallery: true } });
+    console.log(
+      `[Seed] Seeded ${DEFAULT_GALLERY_ITEMS.length} curated gallery items`
+    );
+  } else {
+    console.log('[Seed] Gallery items already exist — skipping');
   }
 };
 

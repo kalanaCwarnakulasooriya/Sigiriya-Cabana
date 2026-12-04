@@ -25,6 +25,10 @@ import {
   rejectBooking,
 } from '@/api/adminEndpoints';
 import { extractApiErrorMessage } from '@/api/client';
+import {
+  LuxurySelect,
+  type LuxurySelectOption,
+} from '@/components/LuxurySelect';
 import { calculateNights, formatInputDate } from '@/utils/resortHelpers';
 import type { Booking, Cabana } from '@/types';
 
@@ -49,6 +53,9 @@ const BLOCK_SOURCES = [
   'Walk-in / Phone Guest',
   'Owner / Maintenance Hold',
 ];
+
+const BLOCK_SOURCE_OPTIONS: readonly LuxurySelectOption<string>[] =
+  BLOCK_SOURCES.map((src) => ({ value: src, label: src }));
 
 const formatShortDate = (iso: string) => (iso ? iso.slice(0, 10) : '');
 
@@ -166,6 +173,26 @@ export function AdminBookingsPage() {
       return true;
     });
   }, [bookings, activeTab, cabanaFilter, searchTerm]);
+
+  const cabanaSelectOptions = useMemo<readonly LuxurySelectOption<string>[]>(
+    () =>
+      cabanas.map((c) => ({
+        value: c._id,
+        label: `${c.name} (${c.status})`,
+      })),
+    [cabanas]
+  );
+
+  const cabanaFilterOptions = useMemo<readonly LuxurySelectOption<string>[]>(
+    () => [
+      { value: 'ALL', label: 'All Cabanas' },
+      ...cabanas.map((c) => ({
+        value: c._id,
+        label: c.name,
+      })),
+    ],
+    [cabanas]
+  );
 
   const activeManualBlocks = useMemo(
     () =>
@@ -336,47 +363,32 @@ export function AdminBookingsPage() {
                 Manual Date Blocker
               </h2>
               <p className="text-xs text-charcoal-muted">
-                Block dates for Airbnb, Booking.com, or walk-in stays
-                (`isManualBlock: true`).
+                Block dates for Airbnb, Booking.com, walk-in stays, or private
+                owner holds.
               </p>
             </div>
           </div>
 
           <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
-            <label className="block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-forest/80">
-                Cabana *
-              </span>
-              <select
-                required
-                value={blockCabanaId}
-                onChange={(e) => setBlockCabanaId(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-              >
-                {cabanas.map((c) => (
-                  <option key={c._id} value={c._id}>
-                    {c.name} ({c.status})
-                  </option>
-                ))}
-              </select>
-            </label>
+            <LuxurySelect
+              id="block-cabana-select"
+              label="Cabana *"
+              labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-forest/80"
+              variant="field"
+              value={blockCabanaId}
+              options={cabanaSelectOptions}
+              onChange={setBlockCabanaId}
+            />
 
-            <label className="block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-forest/80">
-                Channel / Reason
-              </span>
-              <select
-                value={blockSource}
-                onChange={(e) => setBlockSource(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-              >
-                {BLOCK_SOURCES.map((src) => (
-                  <option key={src} value={src}>
-                    {src}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <LuxurySelect
+              id="block-source-select"
+              label="Channel / Reason"
+              labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-forest/80"
+              variant="field"
+              value={blockSource}
+              options={BLOCK_SOURCE_OPTIONS}
+              onChange={setBlockSource}
+            />
 
             <label className="block">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-forest/80">
@@ -571,18 +583,16 @@ export function AdminBookingsPage() {
               />
             </div>
 
-            <select
-              value={cabanaFilter}
-              onChange={(e) => setCabanaFilter(e.target.value)}
-              className="rounded-xl border border-forest/15 bg-cream px-3.5 py-2 text-xs font-medium text-forest focus:border-terracotta focus:bg-white focus:outline-none sm:text-sm"
-            >
-              <option value="ALL">All Cabanas</option>
-              {cabanas.map((c) => (
-                <option key={c._id} value={c._id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            <div className="w-full sm:w-56">
+              <LuxurySelect
+                id="bookings-cabana-filter"
+                placeholder="All Cabanas"
+                variant="field"
+                value={cabanaFilter}
+                options={cabanaFilterOptions}
+                onChange={setCabanaFilter}
+              />
+            </div>
           </div>
         </div>
 

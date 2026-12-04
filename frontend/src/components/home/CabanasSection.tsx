@@ -26,6 +26,7 @@ import {
   getAmenityIcon,
   normalizeAmenityLabel,
   normalizeCabanaDescription,
+  sanitizeTropicalCabanaImage,
 } from '@/utils/resortHelpers';
 import type { AvailabilitySearch } from './HeroSection';
 import type { Cabana } from '@/types';
@@ -37,12 +38,12 @@ const CONCISE_UPCOMING_COPY: Record<
   'kandalama-mist-treehouse': {
     legacyPrefix: 'Designed for couples seeking pure seclusion',
     concise:
-      'Suspended among century-old kumbuk and ebony trees, this secluded treehouse opens via woven rattan screens onto a wraparound stargazing deck. Unwind in a hand-carved copper soaking tub framed by zero-plastic eco-luxury.',
+      'Suspended among century-old kumbuk and ebony trees, this secluded treehouse opens via woven rattan screens onto a wraparound stargazing deck. Unwind in a hand-carved copper soaking tub with complimentary morning Ceylon bed tea framed by zero-plastic eco-luxury.',
   },
   'pidurangala-horizon-villa': {
     legacyPrefix: 'Our largest sanctuary, Pidurangala Horizon Villa blends',
     concise:
-      'Our largest sanctuary pairs earthen tropical modernism with an infinity-edge salt plunge pool and dual indoor-outdoor lounging pavilions. Gather on your private deck for wood-fired Sri Lankan dinners beneath the Sigiriya stars.',
+      'Our largest sanctuary pairs earthen tropical modernism with an infinity-edge salt plunge pool and dual indoor-outdoor lounging pavilions. Wake to complimentary morning Ceylon bed tea on your shaded veranda overlooking the tranquil Sigiriya forest canopy.',
   },
 };
 
@@ -52,7 +53,7 @@ const getCleanUpcomingDescription = (cabana: Cabana): string => {
     return mapped.concise;
   }
 
-  const trimmed = cabana.description.trim();
+  const trimmed = normalizeCabanaDescription(cabana.description).trim();
   if (trimmed.length <= 240) {
     return trimmed;
   }
@@ -273,7 +274,7 @@ export function CabanasSection({
                       {/* Left: Interactive Photo Carousel */}
                       <div className="relative lg:col-span-6">
                         <CabanaImageCarousel
-                          images={cabana.images}
+                          images={cabana.images.map(sanitizeTropicalCabanaImage)}
                           alt={cabana.name}
                           heightClass="h-72 sm:h-96 lg:h-full lg:min-h-[440px]"
                           onImageClick={() => onViewDetails(cabana)}
@@ -463,11 +464,9 @@ export function CabanasSection({
                   <div className="grid gap-7 md:grid-cols-2">
                     {upcomingCabanas.map((cabana, idx) => {
                       const rawCover = cabana.images[0] || '';
-                      const coverImage =
-                        !rawCover ||
-                        rawCover.includes('photo-1602002418082-a4443e081dd1')
-                          ? 'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80'
-                          : rawCover;
+                      const coverImage = rawCover
+                        ? sanitizeTropicalCabanaImage(rawCover)
+                        : 'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
                       const whatsappHref = buildWhatsAppUrl(
                         settings.whatsappNumber,
                         `Ayubowan! I would love to be notified when "${cabana.name}" opens for bookings at Sigiriya Cabana.`

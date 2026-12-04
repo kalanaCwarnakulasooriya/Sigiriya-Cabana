@@ -2,10 +2,16 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Clock,
   DollarSign,
+  Facebook,
+  Instagram,
   Loader2,
   Mail,
+  MapPin,
   MessageCircle,
+  Navigation,
+  RefreshCw,
   Save,
   Sparkles,
   Upload,
@@ -15,11 +21,15 @@ import {
   uploadSingleImage,
 } from '@/api/adminEndpoints';
 import { extractApiErrorMessage } from '@/api/client';
-import { useSettings } from '@/context/SettingsContext';
+import { useCurrency } from '@/context/CurrencyContext';
+import { FALLBACK_SETTINGS, useSettings } from '@/context/SettingsContext';
 import { SmartImage } from '@/components/common/SmartImage';
+
+const LIVE_RATE_ENDPOINT = 'https://open.er-api.com/v6/latest/USD';
 
 export function AdminSettingsPage() {
   const { settings, isLoading, refreshSettings } = useSettings();
+  const { usdToLkrRate: activeLiveRate, isLiveRate } = useCurrency();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [usdToLkrRate, setUsdToLkrRate] = useState(settings.usdToLkrRate);
@@ -29,19 +39,98 @@ export function AdminSettingsPage() {
   const [heroSubtitle, setHeroSubtitle] = useState(settings.heroSubtitle);
   const [heroImage, setHeroImage] = useState(settings.heroImage);
 
+  const [propertyAddress, setPropertyAddress] = useState(
+    settings.propertyAddress || FALLBACK_SETTINGS.propertyAddress || ''
+  );
+  const [mapCoordinates, setMapCoordinates] = useState(
+    settings.mapCoordinates || FALLBACK_SETTINGS.mapCoordinates || ''
+  );
+  const [mapPinUrl, setMapPinUrl] = useState(
+    settings.mapPinUrl || FALLBACK_SETTINGS.mapPinUrl || ''
+  );
+  const [checkInTime, setCheckInTime] = useState(
+    settings.checkInTime || FALLBACK_SETTINGS.checkInTime || '2:00 PM'
+  );
+  const [checkOutTime, setCheckOutTime] = useState(
+    settings.checkOutTime || FALLBACK_SETTINGS.checkOutTime || '11:00 AM'
+  );
+  const [instagramUrl, setInstagramUrl] = useState(settings.instagramUrl || '');
+  const [facebookUrl, setFacebookUrl] = useState(settings.facebookUrl || '');
+
+  const [isSyncingRate, setIsSyncingRate] = useState(false);
   const [isUploadingHero, setIsUploadingHero] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    setUsdToLkrRate(settings.usdToLkrRate);
+    setUsdToLkrRate(
+      isLiveRate
+        ? Number(activeLiveRate.toFixed(2))
+        : settings.usdToLkrRate
+    );
     setWhatsappNumber(settings.whatsappNumber);
     setContactEmail(settings.contactEmail);
     setHeroTitle(settings.heroTitle);
     setHeroSubtitle(settings.heroSubtitle);
     setHeroImage(settings.heroImage);
-  }, [settings]);
+    setPropertyAddress(
+      settings.propertyAddress || FALLBACK_SETTINGS.propertyAddress || ''
+    );
+    setMapCoordinates(
+      settings.mapCoordinates || FALLBACK_SETTINGS.mapCoordinates || ''
+    );
+    setMapPinUrl(settings.mapPinUrl || FALLBACK_SETTINGS.mapPinUrl || '');
+    setCheckInTime(
+      settings.checkInTime || FALLBACK_SETTINGS.checkInTime || '2:00 PM'
+    );
+    setCheckOutTime(
+      settings.checkOutTime || FALLBACK_SETTINGS.checkOutTime || '11:00 AM'
+    );
+    setInstagramUrl(settings.instagramUrl || '');
+    setFacebookUrl(settings.facebookUrl || '');
+  }, [settings, activeLiveRate, isLiveRate]);
+
+  const handleSyncLiveRate = async () => {
+    setError(null);
+    setSuccessMsg(null);
+    setIsSyncingRate(true);
+    try {
+      const response = await fetch(LIVE_RATE_ENDPOINT, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) {
+        throw new Error('Could not reach live exchange rate provider.');
+      }
+      const data = (await response.json()) as {
+        rates?: { LKR?: number };
+      };
+      const liveLkr = data?.rates?.LKR;
+      if (typeof liveLkr !== 'number' || !Number.isFinite(liveLkr) || liveLkr <= 0) {
+        throw new Error('Invalid LKR rate returned by provider.');
+      }
+      const rounded = Number(liveLkr.toFixed(2));
+      setUsdToLkrRate(rounded);
+      try {
+        window.localStorage.setItem(
+          'sigiriya_cabana_usd_lkr_rate',
+          JSON.stringify({ rate: liveLkr, fetchedAt: Date.now() })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      setSuccessMsg(
+        `Synced live exchange rate: 1 USD = Rs. ${rounded.toFixed(2)}. Click "Save All Settings" to store as fallback.`
+      );
+    } catch {
+      setUsdToLkrRate(Number(activeLiveRate.toFixed(2)));
+      setError(
+        'Could not refresh live rate right now. Kept the latest cached rate.'
+      );
+    } finally {
+      setIsSyncingRate(false);
+    }
+  };
 
   const handleHeroUpload = async (file: File | undefined) => {
     if (!file) return;
@@ -82,10 +171,17 @@ export function AdminSettingsPage() {
         heroTitle: heroTitle.trim(),
         heroSubtitle: heroSubtitle.trim(),
         heroImage: heroImage.trim(),
+        propertyAddress: propertyAddress.trim(),
+        mapCoordinates: mapCoordinates.trim(),
+        mapPinUrl: mapPinUrl.trim(),
+        checkInTime: checkInTime.trim(),
+        checkOutTime: checkOutTime.trim(),
+        instagramUrl: instagramUrl.trim(),
+        facebookUrl: facebookUrl.trim(),
       });
       await refreshSettings();
       setSuccessMsg(
-        'Settings saved! Currency rates, concierge details, and hero banner are live on the website.'
+        'Settings saved! Exchange rate, location details, check-in/out times, social links, and hero banner are live on the website.'
       );
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Failed to save settings.'));
@@ -99,11 +195,12 @@ export function AdminSettingsPage() {
       <div>
         <span className="eyebrow-label">Configuration</span>
         <h1 className="mt-1 font-serif text-3xl font-medium text-forest sm:text-4xl">
-          Site & Currency Settings
+          Site, Location &amp; Currency Settings
         </h1>
         <p className="mt-1 text-sm text-charcoal-muted">
-          Update live USD-to-LKR conversion rates, WhatsApp concierge contact,
-          and homepage hero content.
+          Manage live USD-to-LKR rates, concierge contact, property location &amp;
+          Google Maps pin, check-in/out hours, social profiles, and homepage hero
+          content.
         </p>
       </div>
 
@@ -115,13 +212,28 @@ export function AdminSettingsPage() {
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Currency & Contact Card */}
           <div className="rounded-3xl border border-forest/12 bg-white p-6 shadow-luxury-sm sm:p-8">
-            <h2 className="font-serif text-2xl font-medium text-forest">
-              Currency & Direct Concierge
-            </h2>
-            <p className="mt-1 text-xs text-charcoal-muted">
-              Changes apply instantly across the website’s currency switcher,
-              booking modal, and floating WhatsApp button.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-2xl font-medium text-forest">
+                  Currency &amp; Direct Concierge
+                </h2>
+                <p className="mt-1 text-xs text-charcoal-muted">
+                  Live daily USD → LKR exchange rates update automatically; use
+                  Sync Live Rate or set a manual offline fallback below.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isSyncingRate}
+                onClick={() => void handleSyncLiveRate()}
+                className="btn-outline py-2 text-xs disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isSyncingRate ? 'animate-spin' : ''}`}
+                />
+                {isSyncingRate ? 'Syncing Live Rate...' : 'Sync Live Rate'}
+              </button>
+            </div>
 
             <div className="mt-6 grid gap-5 sm:grid-cols-3">
               <label className="block">
@@ -132,7 +244,7 @@ export function AdminSettingsPage() {
                 <input
                   type="number"
                   min={1}
-                  step="0.5"
+                  step="0.01"
                   required
                   value={usdToLkrRate}
                   onChange={(e) => setUsdToLkrRate(Number(e.target.value))}
@@ -141,6 +253,7 @@ export function AdminSettingsPage() {
                 <span className="mt-1 block text-[11px] text-charcoal-muted">
                   Preview: $240 = Rs.{' '}
                   {Math.round(240 * (usdToLkrRate || 0)).toLocaleString()}
+                  {isLiveRate ? ' · Live API synced' : ''}
                 </span>
               </label>
 
@@ -173,6 +286,123 @@ export function AdminSettingsPage() {
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
                   placeholder="reservations@sigiriyacabana.lk"
+                  className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Location, Map Pin, Check-in/out & Social Links Card */}
+          <div className="rounded-3xl border border-forest/12 bg-white p-6 shadow-luxury-sm sm:p-8">
+            <h2 className="font-serif text-2xl font-medium text-forest">
+              Location, Stay Hours &amp; Social Profiles
+            </h2>
+            <p className="mt-1 text-xs text-charcoal-muted">
+              Updates the public “Find Us in Sigiriya” map section and Footer
+              instantly.
+            </p>
+
+            <div className="mt-6 grid gap-5 sm:grid-cols-2">
+              <label className="block sm:col-span-2">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-forest/80">
+                  <MapPin className="h-3.5 w-3.5 text-terracotta" />
+                  Property Address *
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={propertyAddress}
+                  onChange={(e) => setPropertyAddress(e.target.value)}
+                  placeholder="Sigiriya Sanctuary Road, Kimbissa, Sigiriya 21120, Sri Lanka"
+                  className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                />
+              </label>
+
+              <label className="block">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-forest/80">
+                  <Navigation className="h-3.5 w-3.5 text-terracotta" />
+                  Google Maps Coordinates
+                </span>
+                <input
+                  type="text"
+                  value={mapCoordinates}
+                  onChange={(e) => setMapCoordinates(e.target.value)}
+                  placeholder="7.9368356,80.7249723"
+                  className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 font-mono text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                />
+                <span className="mt-1 block text-[11px] text-charcoal-muted">
+                  Used for the embedded map (`latitude,longitude`)
+                </span>
+              </label>
+
+              <label className="block">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-forest/80">
+                  <MapPin className="h-3.5 w-3.5 text-terracotta" />
+                  Google Maps Pin URL
+                </span>
+                <input
+                  type="url"
+                  value={mapPinUrl}
+                  onChange={(e) => setMapPinUrl(e.target.value)}
+                  placeholder="https://www.google.com/maps/place/..."
+                  className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                />
+              </label>
+
+              <label className="block">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-forest/80">
+                  <Clock className="h-3.5 w-3.5 text-terracotta" />
+                  Standard Check-in Time *
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={checkInTime}
+                  onChange={(e) => setCheckInTime(e.target.value)}
+                  placeholder="2:00 PM"
+                  className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                />
+              </label>
+
+              <label className="block">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-forest/80">
+                  <Clock className="h-3.5 w-3.5 text-terracotta" />
+                  Standard Check-out Time *
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={checkOutTime}
+                  onChange={(e) => setCheckOutTime(e.target.value)}
+                  placeholder="11:00 AM"
+                  className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                />
+              </label>
+
+              <label className="block">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-forest/80">
+                  <Instagram className="h-3.5 w-3.5 text-terracotta" />
+                  Instagram URL (Optional)
+                </span>
+                <input
+                  type="url"
+                  value={instagramUrl}
+                  onChange={(e) => setInstagramUrl(e.target.value)}
+                  placeholder="https://instagram.com/sigiriyacabana"
+                  className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                />
+              </label>
+
+              <label className="block">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-forest/80">
+                  <Facebook className="h-3.5 w-3.5 text-terracotta" />
+                  Facebook URL (Optional)
+                </span>
+                <input
+                  type="url"
+                  value={facebookUrl}
+                  onChange={(e) => setFacebookUrl(e.target.value)}
+                  placeholder="https://facebook.com/sigiriyacabana"
                   className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
                 />
               </label>

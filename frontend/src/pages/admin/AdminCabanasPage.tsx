@@ -5,14 +5,22 @@ import {
   Edit3,
   ImageIcon,
   Loader2,
+  Plus,
   RefreshCw,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { fetchCabanas } from '@/api/endpoints';
-import { updateCabanaStatus } from '@/api/adminEndpoints';
+import { deleteCabana, updateCabanaStatus } from '@/api/adminEndpoints';
 import { extractApiErrorMessage } from '@/api/client';
+import { useCurrency } from '@/context/CurrencyContext';
 import { SmartImage } from '@/components/common/SmartImage';
 import { EditCabanaModal } from '@/components/admin/EditCabanaModal';
+import {
+  normalizeAmenityLabel,
+  normalizeCabanaDescription,
+  sanitizeTropicalCabanaImage,
+} from '@/utils/resortHelpers';
 import type { Cabana, CabanaStatus } from '@/types';
 
 const STATUSES: CabanaStatus[] = ['Available', 'Coming Soon', 'Maintenance'];
@@ -24,10 +32,13 @@ const STATUS_BADGE_STYLES: Record<CabanaStatus, string> = {
 };
 
 export function AdminCabanasPage() {
+  const { convertUsdToLkr } = useCurrency();
   const [cabanas, setCabanas] = useState<Cabana[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [editingCabana, setEditingCabana] = useState<Cabana | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -70,6 +81,43 @@ export function AdminCabanasPage() {
     }
   };
 
+  const handleDeleteCabana = async (cabana: Cabana) => {
+    if (
+      !window.confirm(
+        `Delete "${cabana.name}"? This action cannot be undone.`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingId(cabana._id);
+    setError(null);
+    try {
+      await deleteCabana(cabana._id);
+      setCabanas((prev) => prev.filter((c) => c._id !== cabana._id));
+      showToast(`Deleted "${cabana.name}".`);
+    } catch (err) {
+      setError(
+        extractApiErrorMessage(
+          err,
+          'Unable to delete cabana. Ensure no active bookings exist for this cabana.'
+        )
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const openCreateModal = () => {
+    setEditingCabana(null);
+    setEditorOpen(true);
+  };
+
+  const openEditModal = (cabana: Cabana) => {
+    setEditingCabana(cabana);
+    setEditorOpen(true);
+  };
+
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       {/* Header */}
@@ -80,22 +128,32 @@ export function AdminCabanasPage() {
             Manage Cabanas
           </h1>
           <p className="mt-1 text-sm text-charcoal-muted">
-            Switch cabana availability in one click or update rates, amenities,
-            and gallery photos.
+            Add new sanctuaries, switch availability in one click, or update
+            rates, amenities, and gallery photos.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadCabanas()}
-          disabled={isLoading}
-          className="btn-outline py-2 text-xs"
-        >
-          <RefreshCw
-            className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
-          />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => void loadCabanas()}
+            disabled={isLoading}
+            className="btn-outline py-2 text-xs"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
+            />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="btn-terracotta py-2.5 text-xs"
+          >
+            <Plus className="h-4 w-4" />
+            Add New Cabana
+          </button>
+        </div>
       </div>
 
       {toast && (
@@ -130,7 +188,7 @@ export function AdminCabanasPage() {
                   {/* Cover Thumbnail */}
                   <div className="relative h-56 bg-forest-900 lg:col-span-4 lg:h-auto">
                     <SmartImage
-                      src={cabana.images[0] || ''}
+                      src={sanitizeTropicalCabanaImage(cabana.images[0] || '')}
                       alt={cabana.name}
                       className="h-full w-full object-cover"
                     />
@@ -166,7 +224,9 @@ export function AdminCabanasPage() {
                             </span>
                           </p>
                           <p className="text-xs text-charcoal-muted">
-                            Rs. {cabana.priceLKR.toLocaleString()} &middot;{' '}
+                            Rs.{' '}
+                            {convertUsdToLkr(cabana.priceUSD).toLocaleString()}{' '}
+                            &middot;{' '}
                             <span className="inline-flex items-center gap-1">
                               <Users className="h-3 w-3" />
                               Max {cabana.maxGuests}
@@ -176,7 +236,7 @@ export function AdminCabanasPage() {
                       </div>
 
                       <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-charcoal-muted sm:text-sm">
-                        {cabana.description}
+                        {normalizeCabanaDescription(cabana.description)}
                       </p>
 
                       {cabana.amenities.length > 0 && (
@@ -186,7 +246,7 @@ export function AdminCabanasPage() {
                               key={item}
                               className="rounded-full bg-cream px-2.5 py-1 text-[11px] font-medium text-forest"
                             >
-                              {item}
+                              {normalizeAmenityLabel(item)}
                             </span>
                           ))}
                           {cabana.amenities.length > 5 && (
@@ -235,14 +295,29 @@ export function AdminCabanasPage() {
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setEditingCabana(cabana)}
-                        className="btn-primary py-2.5 text-xs sm:text-sm"
-                      >
-                        <Edit3 className="h-4 w-4" />
-                        Edit Details & Photos
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(cabana)}
+                          className="btn-primary py-2.5 text-xs sm:text-sm"
+                        >
+                          <Edit3 className="h-4 w-4" />
+                          Edit Details & Photos
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === cabana._id}
+                          onClick={() => void handleDeleteCabana(cabana)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60 sm:text-sm"
+                        >
+                          {deletingId === cabana._id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
+                          Delete
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -253,13 +328,22 @@ export function AdminCabanasPage() {
       )}
 
       <EditCabanaModal
+        isOpen={editorOpen}
         cabana={editingCabana}
-        onClose={() => setEditingCabana(null)}
-        onSaved={(updated) => {
-          setCabanas((prev) =>
-            prev.map((c) => (c._id === updated._id ? updated : c))
-          );
-          showToast(`Saved changes to "${updated.name}".`);
+        onClose={() => {
+          setEditorOpen(false);
+          setEditingCabana(null);
+        }}
+        onSaved={(saved, isNew) => {
+          if (isNew) {
+            setCabanas((prev) => [...prev, saved]);
+            showToast(`Added new cabana "${saved.name}".`);
+          } else {
+            setCabanas((prev) =>
+              prev.map((c) => (c._id === saved._id ? saved : c))
+            );
+            showToast(`Saved changes to "${saved.name}".`);
+          }
         }}
       />
     </div>

@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   CalendarDays,
   Home,
+  Images,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -28,11 +29,12 @@ const ADMIN_NAV_ITEMS = [
     end: false,
   },
   {
-    label: 'Experiences & Add-ons',
+    label: 'Attractions & Add-ons',
     to: '/admin/experiences',
     icon: Sparkles,
     end: false,
   },
+  { label: 'Gallery', to: '/admin/gallery', icon: Images, end: false },
   { label: 'Settings', to: '/admin/settings', icon: Settings, end: false },
 ];
 

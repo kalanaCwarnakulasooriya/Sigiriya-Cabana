@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -16,7 +16,9 @@ import {
   Waves,
   type LucideIcon,
 } from 'lucide-react';
+import { fetchAttractions } from '@/api/endpoints';
 import { SmartImage } from '@/components/common/SmartImage';
+import type { Attraction, AttractionIconKey } from '@/types';
 
 export interface NearbyAttraction {
   id: string;
@@ -31,6 +33,35 @@ export interface NearbyAttraction {
   mapUrl: string;
   icon: LucideIcon;
 }
+
+const ATTRACTION_ICON_MAP: Record<AttractionIconKey, LucideIcon> = {
+  mountain: Mountain,
+  sunrise: Sunrise,
+  waves: Waves,
+  leaf: Leaf,
+  trees: Trees,
+  landmark: Landmark,
+  binoculars: Binoculars,
+  compass: Compass,
+};
+
+const mapRemoteAttraction = (item: Attraction): NearbyAttraction => ({
+  id: item._id,
+  title: item.title,
+  subtitle: item.subtitle || 'Cultural Triangle Landmark',
+  description: item.description,
+  distance: item.distance,
+  travelTime: item.travelTime,
+  bestTime: item.bestTime,
+  image: item.imageUrl || '/images/sigiriya-lion-rock.jpg',
+  fallbackImage: '/images/sigiriya-lion-rock.jpg',
+  mapUrl:
+    item.mapUrl ||
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      `${item.title} Sri Lanka`
+    )}`,
+  icon: ATTRACTION_ICON_MAP[item.icon] ?? Compass,
+});
 
 const DEFAULT_VISIBLE_COUNT = 6;
 
@@ -174,11 +205,34 @@ const NEARBY_ATTRACTIONS: NearbyAttraction[] = [
 ];
 
 export function ExperiencesSection() {
+  const [attractions, setAttractions] =
+    useState<NearbyAttraction[]>(NEARBY_ATTRACTIONS);
   const [showAll, setShowAll] = useState(false);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchAttractions(true)
+      .then((items) => {
+        if (!cancelled) {
+          setAttractions(items.map(mapRemoteAttraction));
+        }
+      })
+      .catch(() => {
+        // Keep curated fallback list gracefully if API is unreachable
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (attractions.length === 0) {
+    return null;
+  }
+
   const visibleAttractions = showAll
-    ? NEARBY_ATTRACTIONS
-    : NEARBY_ATTRACTIONS.slice(0, DEFAULT_VISIBLE_COUNT);
+    ? attractions
+    : attractions.slice(0, DEFAULT_VISIBLE_COUNT);
 
   return (
     <section
@@ -234,16 +288,22 @@ export function ExperiencesSection() {
                   <div className="absolute inset-0 bg-gradient-to-t from-forest-950/85 via-forest-950/25 to-transparent" />
 
                   {/* Distance & Travel Time Pills */}
-                  <div className="absolute left-3.5 top-3.5 flex flex-wrap gap-1.5">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-forest-950/75 px-2.5 py-1 text-[11px] font-medium text-cream backdrop-blur-md">
-                      <MapPin className="h-3 w-3 text-gold-light" />
-                      {place.distance}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-cream/90 px-2.5 py-1 text-[11px] font-semibold text-forest backdrop-blur-md">
-                      <Clock className="h-3 w-3 text-terracotta" />
-                      {place.travelTime}
-                    </span>
-                  </div>
+                  {(place.distance || place.travelTime) && (
+                    <div className="absolute left-3.5 top-3.5 flex flex-wrap gap-1.5">
+                      {place.distance && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-forest-950/75 px-2.5 py-1 text-[11px] font-medium text-cream backdrop-blur-md">
+                          <MapPin className="h-3 w-3 text-gold-light" />
+                          {place.distance}
+                        </span>
+                      )}
+                      {place.travelTime && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-cream/90 px-2.5 py-1 text-[11px] font-semibold text-forest backdrop-blur-md">
+                          <Clock className="h-3 w-3 text-terracotta" />
+                          {place.travelTime}
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   {/* Bottom Title Overlay */}
                   <div className="absolute bottom-3.5 left-4 right-4 flex items-end justify-between gap-2.5">
@@ -268,8 +328,18 @@ export function ExperiencesSection() {
 
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-forest/10 pt-4">
                     <span className="text-[11px] font-medium text-forest/75">
-                      Best time:{' '}
-                      <strong className="text-forest">{place.bestTime}</strong>
+                      {place.bestTime ? (
+                        <>
+                          Best time:{' '}
+                          <strong className="text-forest">
+                            {place.bestTime}
+                          </strong>
+                        </>
+                      ) : (
+                        <strong className="text-forest">
+                          Sigiriya Cultural Triangle
+                        </strong>
+                      )}
                     </span>
                     <a
                       href={place.mapUrl}
@@ -289,7 +359,7 @@ export function ExperiencesSection() {
         </div>
 
         {/* Expandable Toggle Button */}
-        {NEARBY_ATTRACTIONS.length > DEFAULT_VISIBLE_COUNT && (
+        {attractions.length > DEFAULT_VISIBLE_COUNT && (
           <div className="mt-10 flex justify-center">
             <button
               type="button"
@@ -303,9 +373,7 @@ export function ExperiencesSection() {
                 </>
               ) : (
                 <>
-                  <span>
-                    View All {NEARBY_ATTRACTIONS.length} Nearby Attractions
-                  </span>
+                  <span>View All {attractions.length} Nearby Attractions</span>
                   <ChevronDown className="h-4 w-4" />
                 </>
               )}

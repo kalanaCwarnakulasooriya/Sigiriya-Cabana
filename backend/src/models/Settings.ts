@@ -7,6 +7,15 @@ export interface ISettings {
   heroTitle: string;
   heroSubtitle: string;
   heroImage: string;
+  propertyAddress: string;
+  mapCoordinates: string;
+  mapPinUrl: string;
+  checkInTime: string;
+  checkOutTime: string;
+  instagramUrl: string;
+  facebookUrl: string;
+  hasSeededAttractions?: boolean;
+  hasSeededGallery?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -32,6 +41,15 @@ export const DEFAULT_SETTINGS: ISettings = {
   heroTitle: 'Eco-Luxury Sanctuary Beneath Sigiriya Rock',
   heroSubtitle: DEFAULT_HERO_SUBTITLE,
   heroImage: DEFAULT_HERO_IMAGE,
+  propertyAddress:
+    'Sigiriya Sanctuary Road, Kimbissa, Sigiriya 21120, Sri Lanka',
+  mapCoordinates: '7.9368356,80.7249723',
+  mapPinUrl:
+    "https://www.google.com/maps/place/7%C2%B056'12.6%22N+80%C2%B043'29.9%22E/@7.9368356,80.7223974,17z",
+  checkInTime: '2:00 PM',
+  checkOutTime: '11:00 AM',
+  instagramUrl: '',
+  facebookUrl: '',
 };
 
 const settingsSchema = new Schema<ISettingsDocument>(
@@ -72,6 +90,49 @@ const settingsSchema = new Schema<ISettingsDocument>(
       required: [true, 'Hero image URL is required'],
       trim: true,
       default: DEFAULT_SETTINGS.heroImage,
+    },
+    propertyAddress: {
+      type: String,
+      trim: true,
+      default: DEFAULT_SETTINGS.propertyAddress,
+    },
+    mapCoordinates: {
+      type: String,
+      trim: true,
+      default: DEFAULT_SETTINGS.mapCoordinates,
+    },
+    mapPinUrl: {
+      type: String,
+      trim: true,
+      default: DEFAULT_SETTINGS.mapPinUrl,
+    },
+    checkInTime: {
+      type: String,
+      trim: true,
+      default: DEFAULT_SETTINGS.checkInTime,
+    },
+    checkOutTime: {
+      type: String,
+      trim: true,
+      default: DEFAULT_SETTINGS.checkOutTime,
+    },
+    instagramUrl: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    facebookUrl: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    hasSeededAttractions: {
+      type: Boolean,
+      default: false,
+    },
+    hasSeededGallery: {
+      type: Boolean,
+      default: false,
     },
   },
   {

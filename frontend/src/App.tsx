@@ -41,6 +41,11 @@ const AdminExperiencesPage = lazy(() =>
     default: m.AdminExperiencesPage,
   }))
 );
+const AdminGalleryPage = lazy(() =>
+  import('@/pages/admin/AdminGalleryPage').then((m) => ({
+    default: m.AdminGalleryPage,
+  }))
+);
 const AdminSettingsPage = lazy(() =>
   import('@/pages/admin/AdminSettingsPage').then((m) => ({
     default: m.AdminSettingsPage,
@@ -83,6 +88,11 @@ export function App() {
                         path="experiences"
                         element={<AdminExperiencesPage />}
                       />
+                      <Route
+                        path="attractions"
+                        element={<AdminExperiencesPage />}
+                      />
+                      <Route path="gallery" element={<AdminGalleryPage />} />
                       <Route path="settings" element={<AdminSettingsPage />} />
                       <Route
                         path="*"

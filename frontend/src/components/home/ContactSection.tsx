@@ -18,10 +18,11 @@ import {
 } from '@/components/LuxurySelect';
 import { buildWhatsAppUrl } from '@/utils/resortHelpers';
 
-const PROPERTY_MAP_EMBED_URL =
-  'https://maps.google.com/maps?q=7.9368356,80.7249723&z=16&output=embed';
-const PROPERTY_MAP_DIRECTIONS_URL =
-  "https://www.google.com/maps/place/7%C2%B056'12.6%22N+80%C2%B043'29.9%22E/@7.9368356,80.7223974,17z/data=!3m1!4b1!4m4!3m3!8m2!3d7.9368356!4d80.7249723";
+const DEFAULT_MAP_COORDINATES = '7.9368356,80.7249723';
+const DEFAULT_MAP_DIRECTIONS_URL =
+  "https://www.google.com/maps/place/7%C2%B056'12.6%22N+80%C2%B043'29.9%22E/@7.9368356,80.7223974,17z";
+const DEFAULT_PROPERTY_ADDRESS =
+  'Sigiriya Sanctuary Road, Kimbissa, Sigiriya 21120, Sri Lanka';
 
 const INQUIRY_TOPIC_OPTIONS: readonly LuxurySelectOption<string>[] = [
   {
@@ -33,16 +34,16 @@ const INQUIRY_TOPIC_OPTIONS: readonly LuxurySelectOption<string>[] = [
     label: 'Coming Soon Waitlist (Cabanas 2 & 3)',
   },
   {
-    value: 'Private Airport Transfer (Colombo BIA)',
-    label: 'Private Airport Transfer (Colombo BIA)',
-  },
-  {
-    value: 'Safari & Sigiriya Excursion Planning',
-    label: 'Safari & Sigiriya Excursion Planning',
+    value: 'Custom Sigiriya Itinerary & Landmarks',
+    label: 'Custom Sigiriya Itinerary & Landmarks',
   },
   {
     value: 'Honeymoon / Celebration Setup',
     label: 'Honeymoon / Celebration Setup',
+  },
+  {
+    value: 'Extended Forest Retreat Stay',
+    label: 'Extended Forest Retreat Stay',
   },
 ];
 
@@ -53,6 +54,16 @@ export function ContactSection() {
   const [topic, setTopic] = useState('Cabana Availability & Rates');
   const [message, setMessage] = useState('');
   const [sentMode, setSentMode] = useState<'whatsapp' | 'email' | null>(null);
+
+  const mapCoordinates =
+    settings.mapCoordinates?.trim() || DEFAULT_MAP_COORDINATES;
+  const mapEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
+    mapCoordinates
+  )}&z=16&output=embed`;
+  const mapDirectionsUrl =
+    settings.mapPinUrl?.trim() || DEFAULT_MAP_DIRECTIONS_URL;
+  const propertyAddress =
+    settings.propertyAddress?.trim() || DEFAULT_PROPERTY_ADDRESS;
 
   const composeInquiryText = () => {
     return [
@@ -112,8 +123,8 @@ export function ContactSection() {
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-charcoal-muted sm:text-base">
             Tucked along a quiet forest lane minutes from Sigiriya Lion Rock.
-            Reach out directly for custom itineraries, private airport
-            transfers, or extended eco-retreat stays.
+            Reach out directly for custom Sigiriya itineraries, honeymoon stays,
+            or extended forest retreats.
           </p>
         </motion.div>
 
@@ -130,8 +141,8 @@ export function ContactSection() {
             <div className="overflow-hidden rounded-3xl border border-forest/12 bg-white p-2 shadow-luxury-sm">
               <div className="relative h-80 overflow-hidden rounded-2xl bg-cream-deep sm:h-96">
                 <iframe
-                  title="Sigiriya Cabana Location Map — 7.9368° N, 80.7250° E, Sigiriya, Sri Lanka"
-                  src={PROPERTY_MAP_EMBED_URL}
+                  title={`Sigiriya Cabana Location Map — ${mapCoordinates}`}
+                  src={mapEmbedUrl}
                   loading="lazy"
                   referrerPolicy="no-referrer-when-downgrade"
                   className="h-full w-full border-0"
@@ -141,13 +152,10 @@ export function ContactSection() {
               <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-charcoal-muted">
                 <span className="inline-flex items-center gap-1.5 font-medium text-forest">
                   <Navigation className="h-3.5 w-3.5 shrink-0 text-terracotta" />
-                  <span>
-                    7.9368° N, 80.7250° E (7°56&apos;12.6&quot;N
-                    80°43&apos;29.9&quot;E) &bull; Sigiriya, Sri Lanka
-                  </span>
+                  <span>{mapCoordinates} &bull; Sigiriya, Sri Lanka</span>
                 </span>
                 <a
-                  href={PROPERTY_MAP_DIRECTIONS_URL}
+                  href={mapDirectionsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex shrink-0 items-center gap-1 font-semibold text-terracotta-700 hover:text-forest"
@@ -160,15 +168,20 @@ export function ContactSection() {
 
             {/* Direct Contact Cards */}
             <div className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-2xl border border-forest/10 bg-white p-5 shadow-luxury-sm">
+              <a
+                href={mapDirectionsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group rounded-2xl border border-forest/10 bg-white p-5 shadow-luxury-sm transition-colors hover:border-terracotta/40"
+              >
                 <MapPin className="h-5 w-5 text-terracotta" />
-                <h3 className="mt-3 font-serif text-lg font-medium text-forest">
+                <h3 className="mt-3 font-serif text-lg font-medium text-forest group-hover:text-terracotta-700">
                   Address
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-charcoal-muted">
-                  Sigiriya Sanctuary Road, Kimbissa, Sigiriya 21120, Sri Lanka
+                  {propertyAddress}
                 </p>
-              </div>
+              </a>
 
               <a
                 href={directWhatsAppUrl}
@@ -220,8 +233,8 @@ export function ContactSection() {
               Speak With Our Host
             </h3>
             <p className="mt-2 text-xs leading-relaxed text-charcoal-muted sm:text-sm">
-              Planning a honeymoon, family getaway, or airport pickup from
-              Colombo (BIA)? Send us a note and we’ll craft your stay.
+              Planning custom Sigiriya itineraries, honeymoon stays, or extended
+              forest retreats? Send us a note and we’ll craft your stay.
             </p>
 
             <form onSubmit={handleWhatsAppSubmit} className="mt-6 space-y-4">

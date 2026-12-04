@@ -40,6 +40,46 @@ export type ExperienceIconKey =
   | 'coffee'
   | 'waves';
 
+export type AttractionIconKey =
+  | 'mountain'
+  | 'sunrise'
+  | 'waves'
+  | 'leaf'
+  | 'trees'
+  | 'landmark'
+  | 'binoculars'
+  | 'compass';
+
+export interface Attraction {
+  _id: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  distance: string;
+  travelTime: string;
+  bestTime: string;
+  mapUrl: string;
+  imageUrl: string;
+  icon: AttractionIconKey;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type GalleryCategory = 'Cabana' | 'Nature & Views' | 'Tea & Rituals';
+
+export interface GalleryItem {
+  _id: string;
+  title: string;
+  category: GalleryCategory;
+  imageUrl: string;
+  isVisible: boolean;
+  sortOrder: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface Experience {
   _id: string;
   name: string;
@@ -90,6 +130,11 @@ export interface SiteSettings {
   heroTitle: string;
   heroSubtitle: string;
   heroImage: string;
+  propertyAddress?: string;
+  mapCoordinates?: string;
+  mapPinUrl?: string;
+  checkInTime?: string;
+  checkOutTime?: string;
   instagramUrl?: string;
   facebookUrl?: string;
   updatedAt?: string;

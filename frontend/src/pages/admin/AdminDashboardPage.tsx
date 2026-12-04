@@ -20,6 +20,7 @@ import {
   rejectBooking,
 } from '@/api/adminEndpoints';
 import { extractApiErrorMessage } from '@/api/client';
+import { useCurrency } from '@/context/CurrencyContext';
 import { calculateNights } from '@/utils/resortHelpers';
 import type { Booking, Cabana } from '@/types';
 
@@ -45,6 +46,7 @@ const getCabanaLabel = (booking: Booking): string => {
 };
 
 export function AdminDashboardPage() {
+  const { convertUsdToLkr } = useCurrency();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [cabanas, setCabanas] = useState<Cabana[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -274,7 +276,7 @@ export function AdminDashboardPage() {
             {isLoading ? '—' : formatUsd(stats.revenueUSD)}
           </p>
           <p className="mt-1 text-xs font-medium text-gold-light">
-            {isLoading ? '' : formatLkr(stats.revenueLKR)}
+            {isLoading ? '' : formatLkr(convertUsdToLkr(stats.revenueUSD))}
           </p>
         </div>
       </div>
@@ -420,7 +422,8 @@ export function AdminDashboardPage() {
                   {cabana.name}
                 </p>
                 <p className="text-xs text-charcoal-muted">
-                  {formatUsd(cabana.priceUSD)} / {formatLkr(cabana.priceLKR)}
+                  {formatUsd(cabana.priceUSD)} /{' '}
+                  {formatLkr(convertUsdToLkr(cabana.priceUSD))}
                 </p>
               </div>
               <span

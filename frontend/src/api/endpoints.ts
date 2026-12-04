@@ -1,11 +1,13 @@
 import apiClient from './client';
 import type {
   ApiResponse,
+  Attraction,
   Booking,
   BookingAddOn,
   Cabana,
   Currency,
   Experience,
+  GalleryItem,
   PaymentMethod,
   SiteSettings,
 } from '@/types';
@@ -88,6 +90,26 @@ export const fetchBookableExperiences = async (): Promise<Experience[]> => {
   const { data } = await apiClient.get<ApiResponse<Experience[]>>(
     '/experiences',
     { params: { bookableOnly: 'true' } }
+  );
+  return data.data;
+};
+
+export const fetchAttractions = async (
+  activeOnly = false
+): Promise<Attraction[]> => {
+  const { data } = await apiClient.get<ApiResponse<Attraction[]>>(
+    '/attractions',
+    activeOnly ? { params: { activeOnly: 'true' } } : undefined
+  );
+  return data.data;
+};
+
+export const fetchGalleryItems = async (
+  visibleOnly = false
+): Promise<GalleryItem[]> => {
+  const { data } = await apiClient.get<ApiResponse<GalleryItem[]>>(
+    '/gallery',
+    visibleOnly ? { params: { visibleOnly: 'true' } } : undefined
   );
   return data.data;
 };
