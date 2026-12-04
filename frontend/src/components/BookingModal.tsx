@@ -509,16 +509,19 @@ export function BookingModal() {
       .map((opt) => ({
         name: opt.name,
         priceUSD: opt.priceUSD,
-        priceLKR:
-          opt.priceLKR > 0 ? opt.priceLKR : convertUsdToLkr(opt.priceUSD),
+        priceLKR: convertUsdToLkr(opt.priceUSD),
         quantity: 1,
       }));
   }, [bookableAddOns, selectedAddOnIds, convertUsdToLkr]);
 
+  const nightlyStayLKR = selectedCabana
+    ? convertUsdToLkr(selectedCabana.priceUSD)
+    : 0;
+
   const stayUSD =
     selectedCabana && nights > 0 ? selectedCabana.priceUSD * nights : 0;
   const stayLKR =
-    selectedCabana && nights > 0 ? selectedCabana.priceLKR * nights : 0;
+    selectedCabana && nights > 0 ? nightlyStayLKR * nights : 0;
 
   const addOnsUSD = selectedAddOns.reduce((sum, a) => sum + a.priceUSD, 0);
   const addOnsLKR = selectedAddOns.reduce((sum, a) => sum + a.priceLKR, 0);
@@ -941,7 +944,7 @@ export function BookingModal() {
                             >
                               <span>{a.name}</span>
                               <span className="font-medium">
-                                {formatPrice(a.priceUSD, a.priceLKR)}
+                                {formatPrice(a.priceUSD)}
                               </span>
                             </li>
                           ))}
@@ -954,10 +957,7 @@ export function BookingModal() {
                         Total Estimated Amount
                       </span>
                       <span className="shrink-0 whitespace-nowrap font-serif text-2xl font-semibold text-forest">
-                        {formatPrice(
-                          confirmedBooking.totalUSD,
-                          confirmedBooking.totalLKR
-                        )}
+                        {formatPrice(confirmedBooking.totalUSD)}
                       </span>
                     </div>
                   </div>
@@ -979,8 +979,7 @@ export function BookingModal() {
                       href={buildWhatsAppUrl(
                         settings.whatsappNumber,
                         `Ayubowan! I have submitted Booking Reference *${bookingReferenceId}* for *${selectedCabana.name}* (${checkIn} to ${checkOut}, ${nights} nights, Total: ${formatPrice(
-                          confirmedBooking.totalUSD,
-                          confirmedBooking.totalLKR
+                          confirmedBooking.totalUSD
                         )}). Looking forward to confirmation!`
                       )}
                       target="_blank"
@@ -1078,11 +1077,7 @@ export function BookingModal() {
                                         : 'text-terracotta-700'
                                     }`}
                                   >
-                                    {formatPrice(
-                                      cabana.priceUSD,
-                                      cabana.priceLKR
-                                    )}{' '}
-                                    / night
+                                    {formatPrice(cabana.priceUSD)} / night
                                   </p>
                                 </div>
                               </button>
@@ -1116,11 +1111,7 @@ export function BookingModal() {
                               </p>
                               <p className="mt-0.5 text-xs font-medium text-terracotta-700">
                                 <span className="whitespace-nowrap font-semibold">
-                                  {formatPrice(
-                                    selectedCabana.priceUSD,
-                                    selectedCabana.priceLKR
-                                  )}{' '}
-                                  / night
+                                  {formatPrice(selectedCabana.priceUSD)} / night
                                 </span>{' '}
                                 &middot; Room Only &bull; Complimentary Ceylon
                                 Bed Tea
@@ -1335,10 +1326,7 @@ export function BookingModal() {
                             const checked = selectedAddOnIds.includes(
                               addon._id
                             );
-                            const priceLKR =
-                              addon.priceLKR > 0
-                                ? addon.priceLKR
-                                : convertUsdToLkr(addon.priceUSD);
+                            const priceLKR = convertUsdToLkr(addon.priceUSD);
 
                             return (
                               <label
@@ -1468,7 +1456,7 @@ export function BookingModal() {
                             <span className="whitespace-nowrap">
                               {formatPrice(
                                 selectedCabana.priceUSD,
-                                selectedCabana.priceLKR
+                                nightlyStayLKR
                               )}{' '}
                               &times; {nights}{' '}
                               {nights === 1 ? 'night' : 'nights'}

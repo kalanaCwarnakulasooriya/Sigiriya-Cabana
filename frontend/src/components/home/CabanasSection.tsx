@@ -122,7 +122,8 @@ export function CabanasSection({
   onViewDetails,
   onBookCabana,
 }: CabanasSectionProps) {
-  const { currency, formatPrice, getPriceParts } = useCurrency();
+  const { currency, convertUsdToLkr, formatPrice, getPriceParts } =
+    useCurrency();
   const { settings } = useSettings();
 
   const availableCabanas = cabanas.filter((c) => c.status === 'Available');
@@ -373,9 +374,10 @@ export function CabanasSection({
 
                         {/* Pricing & Actions Footer */}
                         {(() => {
+                          const nightlyLKR = convertUsdToLkr(cabana.priceUSD);
                           const nightlyParts = getPriceParts(
                             cabana.priceUSD,
-                            cabana.priceLKR
+                            nightlyLKR
                           );
                           return (
                             <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-forest/10 pt-5 sm:flex-nowrap">
@@ -409,7 +411,7 @@ export function CabanasSection({
                                     {nights === 1 ? 'night' : 'nights'}:{' '}
                                     {formatPrice(
                                       cabana.priceUSD * nights,
-                                      cabana.priceLKR * nights
+                                      nightlyLKR * nights
                                     )}
                                   </p>
                                 )}

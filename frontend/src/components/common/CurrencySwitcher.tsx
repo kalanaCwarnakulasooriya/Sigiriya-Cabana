@@ -23,7 +23,7 @@ export function CurrencySwitcher({
     <div
       role="group"
       aria-label="Select currency"
-      title={`Current rate: 1 USD = Rs. ${usdToLkrRate}`}
+      title={`Live Rate: 1 USD = Rs. ${usdToLkrRate.toFixed(2)}`}
       className={`inline-flex items-center rounded-full p-1 text-xs font-semibold transition-colors duration-300 ${
         isLight
           ? 'border border-white/25 bg-white/10 backdrop-blur-md'

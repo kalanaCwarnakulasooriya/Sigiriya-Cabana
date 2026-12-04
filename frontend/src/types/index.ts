@@ -81,6 +81,8 @@ export interface SiteSettings {
   heroTitle: string;
   heroSubtitle: string;
   heroImage: string;
+  instagramUrl?: string;
+  facebookUrl?: string;
   updatedAt?: string;
 }
 

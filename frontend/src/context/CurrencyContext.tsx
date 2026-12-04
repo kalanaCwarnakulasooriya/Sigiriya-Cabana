@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useSettings } from './SettingsContext';
+import { useExchangeRate } from '@/hooks/useExchangeRate';
 import type { Currency } from '@/types';
 
 const CURRENCY_STORAGE_KEY = 'sigiriya_cabana_currency';
@@ -21,6 +22,8 @@ interface CurrencyContextValue {
   currency: Currency;
   symbol: string;
   usdToLkrRate: number;
+  isLiveRate: boolean;
+  rateLastUpdatedAt: number | null;
   isLoadingRate: boolean;
   setCurrency: (next: Currency) => void;
   toggleCurrency: () => void;
@@ -49,11 +52,20 @@ const getInitialCurrency = (): Currency => {
 };
 
 export function CurrencyProvider({ children }: { children: ReactNode }) {
-  const { settings, isLoading } = useSettings();
+  const { settings, isLoading: isLoadingSettings } = useSettings();
   const [currency, setCurrencyState] = useState<Currency>(getInitialCurrency);
 
-  const usdToLkrRate =
+  const fallbackRate =
     settings.usdToLkrRate > 0 ? settings.usdToLkrRate : FALLBACK_USD_TO_LKR;
+
+  const {
+    rate: usdToLkrRate,
+    isLiveRate,
+    isLoading: isLoadingLiveRate,
+    lastUpdatedAt: rateLastUpdatedAt,
+  } = useExchangeRate(fallbackRate);
+
+  const isLoadingRate = isLoadingLiveRate || (!isLiveRate && isLoadingSettings);
 
   const setCurrency = useCallback((next: Currency) => {
     setCurrencyState(next);
@@ -109,7 +121,9 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       currency,
       symbol: currency === 'USD' ? '$' : 'Rs.',
       usdToLkrRate,
-      isLoadingRate: isLoading,
+      isLiveRate,
+      rateLastUpdatedAt,
+      isLoadingRate,
       setCurrency,
       toggleCurrency,
       convertUsdToLkr,
@@ -119,7 +133,9 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     [
       currency,
       usdToLkrRate,
-      isLoading,
+      isLiveRate,
+      rateLastUpdatedAt,
+      isLoadingRate,
       setCurrency,
       toggleCurrency,
       convertUsdToLkr,

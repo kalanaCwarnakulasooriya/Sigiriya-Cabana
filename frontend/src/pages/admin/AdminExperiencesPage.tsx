@@ -387,7 +387,8 @@ export function AdminExperiencesPage() {
 
             <label className="block">
               <span className="text-xs font-semibold uppercase tracking-wider text-charcoal-muted">
-                Price (LKR) — Auto-calculated at {usdToLkrRate} LKR/USD
+                Price (LKR) — Auto-calculated at {usdToLkrRate.toFixed(2)}{' '}
+                LKR/USD
               </span>
               <input
                 type="number"

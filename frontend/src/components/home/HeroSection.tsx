@@ -53,7 +53,7 @@ export function HeroSection({
   onCheckAvailability,
 }: HeroSectionProps) {
   const { settings } = useSettings();
-  const { currency, usdToLkrRate, formatPrice } = useCurrency();
+  const { formatPrice } = useCurrency();
 
   const today = useMemo(() => new Date(), []);
   const todayStr = useMemo(() => formatInputDate(today), [today]);
@@ -133,25 +133,13 @@ export function HeroSection({
     const available = validCabanas.filter((c) => c.status === 'Available');
     const pool = available.length > 0 ? available : validCabanas;
 
-    return pool.reduce((lowest, current) => {
-      const lowestVal =
-        currency === 'LKR'
-          ? lowest.priceLKR > 0
-            ? lowest.priceLKR
-            : lowest.priceUSD * usdToLkrRate
-          : lowest.priceUSD;
-      const currentVal =
-        currency === 'LKR'
-          ? current.priceLKR > 0
-            ? current.priceLKR
-            : current.priceUSD * usdToLkrRate
-          : current.priceUSD;
-      return currentVal < lowestVal ? current : lowest;
-    });
-  }, [cabanas, currency, usdToLkrRate]);
+    return pool.reduce((lowest, current) =>
+      current.priceUSD < lowest.priceUSD ? current : lowest
+    );
+  }, [cabanas]);
 
   const startingRateLabel = lowestRateCabana
-    ? formatPrice(lowestRateCabana.priceUSD, lowestRateCabana.priceLKR)
+    ? formatPrice(lowestRateCabana.priceUSD)
     : formatPrice(FALLBACK_NIGHTLY_USD);
 
   const phaseStatusLabel = useMemo(() => {

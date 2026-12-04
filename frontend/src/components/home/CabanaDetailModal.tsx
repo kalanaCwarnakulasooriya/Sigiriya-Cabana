@@ -98,7 +98,8 @@ export function CabanaDetailModal({
   onClose,
   onBookCabana,
 }: CabanaDetailModalProps) {
-  const { currency, formatPrice, getPriceParts } = useCurrency();
+  const { currency, convertUsdToLkr, formatPrice, getPriceParts } =
+    useCurrency();
   const { settings } = useSettings();
   const [photoIndex, setPhotoIndex] = useState(0);
 
@@ -308,9 +309,10 @@ export function CabanaDetailModal({
                   <div className="shrink-0 rounded-2xl border border-forest/10 bg-white px-5 py-3 text-right shadow-luxury-sm">
                     {cabana.status === 'Available' ? (
                       (() => {
+                        const nightlyLKR = convertUsdToLkr(cabana.priceUSD);
                         const nightlyParts = getPriceParts(
                           cabana.priceUSD,
-                          cabana.priceLKR
+                          nightlyLKR
                         );
                         return (
                           <>
@@ -342,7 +344,7 @@ export function CabanaDetailModal({
                                 {nights} {nights === 1 ? 'night' : 'nights'}:{' '}
                                 {formatPrice(
                                   cabana.priceUSD * nights,
-                                  cabana.priceLKR * nights
+                                  nightlyLKR * nights
                                 )}
                               </span>
                             )}
