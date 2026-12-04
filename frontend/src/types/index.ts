@@ -27,6 +27,29 @@ export interface BookingAddOn {
   quantity: number;
 }
 
+export type ExperienceIconKey =
+  | 'sparkles'
+  | 'car'
+  | 'utensils'
+  | 'mountain'
+  | 'bike'
+  | 'coffee'
+  | 'waves';
+
+export interface Experience {
+  _id: string;
+  name: string;
+  description: string;
+  priceUSD: number;
+  priceLKR: number;
+  icon: ExperienceIconKey;
+  isBookableAddon: boolean;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface Booking {
   _id: string;
   cabanaId: string | Pick<Cabana, '_id' | 'name' | 'slug' | 'status'>;

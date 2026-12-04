@@ -34,11 +34,15 @@ export const clearAdminToken = (): void => {
 
 /**
  * Resolves relative `/uploads/...` paths returned by the backend into full URLs
- * while passing external URLs (e.g. Unsplash) through unchanged.
+ * while passing external URLs (e.g. Unsplash) and frontend `/images/...` assets through unchanged.
  */
 export const resolveMediaUrl = (url: string): string => {
   if (!url) return '';
-  if (/^https?:\/\//i.test(url) || url.startsWith('data:')) {
+  if (
+    /^https?:\/\//i.test(url) ||
+    url.startsWith('data:') ||
+    url.startsWith('/images/')
+  ) {
     return url;
   }
   const normalizedPath = url.startsWith('/') ? url : `/${url}`;

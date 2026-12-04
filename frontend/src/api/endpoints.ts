@@ -5,6 +5,7 @@ import type {
   BookingAddOn,
   Cabana,
   Currency,
+  Experience,
   SiteSettings,
 } from '@/types';
 
@@ -59,6 +60,21 @@ export const fetchUnavailableDates = async (
 ): Promise<UnavailableDatesResponse> => {
   const { data } = await apiClient.get<ApiResponse<UnavailableDatesResponse>>(
     `/bookings/unavailable/${encodeURIComponent(cabanaId)}`
+  );
+  return data.data;
+};
+
+export const fetchExperiences = async (): Promise<Experience[]> => {
+  const { data } = await apiClient.get<ApiResponse<Experience[]>>(
+    '/experiences'
+  );
+  return data.data;
+};
+
+export const fetchBookableExperiences = async (): Promise<Experience[]> => {
+  const { data } = await apiClient.get<ApiResponse<Experience[]>>(
+    '/experiences',
+    { params: { bookableOnly: 'true' } }
   );
   return data.data;
 };

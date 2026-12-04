@@ -5,6 +5,8 @@ import type {
   Booking,
   Cabana,
   CabanaStatus,
+  Experience,
+  ExperienceIconKey,
   SiteSettings,
 } from '@/types';
 
@@ -50,6 +52,17 @@ export interface UpdateSettingsPayload {
   heroTitle: string;
   heroSubtitle: string;
   heroImage: string;
+}
+
+export interface UpsertExperiencePayload {
+  name: string;
+  description: string;
+  priceUSD: number;
+  priceLKR?: number;
+  icon: ExperienceIconKey;
+  isBookableAddon: boolean;
+  isActive: boolean;
+  sortOrder?: number;
 }
 
 // ---------- Auth ----------
@@ -147,6 +160,32 @@ export const createManualDateBlock = async (
 
 export const deleteBooking = async (id: string): Promise<void> => {
   await apiClient.delete(`/bookings/${encodeURIComponent(id)}`);
+};
+
+// ---------- Experiences & Add-ons ----------
+export const createExperience = async (
+  payload: UpsertExperiencePayload
+): Promise<Experience> => {
+  const { data } = await apiClient.post<ApiResponse<Experience>>(
+    '/experiences',
+    payload
+  );
+  return data.data;
+};
+
+export const updateExperience = async (
+  id: string,
+  payload: Partial<UpsertExperiencePayload>
+): Promise<Experience> => {
+  const { data } = await apiClient.put<ApiResponse<Experience>>(
+    `/experiences/${encodeURIComponent(id)}`,
+    payload
+  );
+  return data.data;
+};
+
+export const deleteExperience = async (id: string): Promise<void> => {
+  await apiClient.delete(`/experiences/${encodeURIComponent(id)}`);
 };
 
 // ---------- Settings ----------

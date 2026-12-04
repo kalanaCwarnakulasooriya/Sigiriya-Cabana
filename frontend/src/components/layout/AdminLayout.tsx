@@ -11,6 +11,7 @@ import {
   Menu,
   Settings,
   ShieldCheck,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/common/BrandLogo';
@@ -24,6 +25,12 @@ const ADMIN_NAV_ITEMS = [
     label: 'Bookings & Calendar',
     to: '/admin/bookings',
     icon: CalendarDays,
+    end: false,
+  },
+  {
+    label: 'Experiences & Add-ons',
+    to: '/admin/experiences',
+    icon: Sparkles,
     end: false,
   },
   { label: 'Settings', to: '/admin/settings', icon: Settings, end: false },

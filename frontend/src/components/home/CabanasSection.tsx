@@ -1,11 +1,14 @@
 import { motion } from 'framer-motion';
 import {
   AlertCircle,
+  BedDouble,
   Bell,
   CalendarCheck,
   CheckCircle2,
   Eye,
+  Maximize2,
   MessageCircle,
+  Mountain,
   RefreshCw,
   Sparkles,
   Users,
@@ -23,6 +26,46 @@ import {
 } from '@/utils/resortHelpers';
 import type { AvailabilitySearch } from './HeroSection';
 import type { Cabana } from '@/types';
+
+const CONCISE_UPCOMING_COPY: Record<
+  string,
+  { legacyPrefix: string; concise: string }
+> = {
+  'kandalama-mist-treehouse': {
+    legacyPrefix: 'Designed for couples seeking pure seclusion',
+    concise:
+      'Suspended among century-old kumbuk and ebony trees, this secluded treehouse opens via woven rattan screens onto a wraparound stargazing deck. Unwind in a hand-carved copper soaking tub framed by zero-plastic eco-luxury.',
+  },
+  'pidurangala-horizon-villa': {
+    legacyPrefix: 'Our largest sanctuary, Pidurangala Horizon Villa blends',
+    concise:
+      'Our largest sanctuary pairs earthen tropical modernism with an infinity-edge salt plunge pool and dual indoor-outdoor lounging pavilions. Gather on your private deck for wood-fired Sri Lankan dinners beneath the Sigiriya stars.',
+  },
+};
+
+const getCleanUpcomingDescription = (cabana: Cabana): string => {
+  const mapped = CONCISE_UPCOMING_COPY[cabana.slug];
+  if (mapped && cabana.description.startsWith(mapped.legacyPrefix)) {
+    return mapped.concise;
+  }
+
+  const trimmed = cabana.description.trim();
+  if (trimmed.length <= 240) {
+    return trimmed;
+  }
+
+  // Keep complete sentences cleanly without mid-word ellipsis truncation
+  const sentences = trimmed.match(/[^.!?]+[.!?]+/g);
+  if (sentences && sentences.length >= 2) {
+    const twoSentences = `${sentences[0].trim()} ${sentences[1].trim()}`;
+    if (twoSentences.length <= 260) {
+      return twoSentences;
+    }
+    return sentences[0].trim();
+  }
+
+  return trimmed;
+};
 
 interface CabanasSectionProps {
   cabanas: Cabana[];
@@ -161,7 +204,7 @@ export function CabanasSection({
                         <CabanaImageCarousel
                           images={cabana.images}
                           alt={cabana.name}
-                          heightClass="h-80 sm:h-[420px] lg:h-full lg:min-h-[500px]"
+                          heightClass="h-72 sm:h-96 lg:h-full lg:min-h-[440px]"
                           onImageClick={() => onViewDetails(cabana)}
                         />
 
@@ -173,7 +216,7 @@ export function CabanasSection({
                       </div>
 
                       {/* Right: Details, Amenities & Direct Booking */}
-                      <div className="flex flex-col justify-between p-6 sm:p-8 lg:col-span-6 lg:p-10">
+                      <div className="flex flex-col justify-between p-6 lg:col-span-6 lg:p-8">
                         <div>
                           <div className="flex flex-wrap items-center gap-3 text-xs font-semibold uppercase tracking-[0.18em] text-terracotta-600">
                             <span>Flagship Sanctuary</span>
@@ -184,21 +227,39 @@ export function CabanasSection({
                             </span>
                           </div>
 
-                          <h3 className="mt-3 font-serif text-3xl font-medium text-forest sm:text-4xl">
+                          <h3 className="mt-2 font-serif text-3xl font-medium text-forest sm:text-4xl">
                             {cabana.name}
                           </h3>
 
-                          <p className="mt-2 font-serif text-lg italic text-terracotta-700">
+                          <p className="mt-1 font-serif text-lg italic text-terracotta-700">
                             {cabana.tagline}
                           </p>
 
-                          <p className="mt-4 text-sm leading-relaxed text-charcoal-muted">
+                          {/* Quick Architectural Specs Row */}
+                          <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-forest/10 py-2.5 text-xs font-medium text-forest">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Maximize2 className="h-3.5 w-3.5 shrink-0 text-terracotta" />
+                              <span>85 m² Sanctuary</span>
+                            </span>
+                            <span className="hidden h-3 w-px bg-forest/15 sm:inline-block" />
+                            <span className="inline-flex items-center gap-1.5">
+                              <BedDouble className="h-3.5 w-3.5 shrink-0 text-terracotta" />
+                              <span>1 King Four-Poster</span>
+                            </span>
+                            <span className="hidden h-3 w-px bg-forest/15 sm:inline-block" />
+                            <span className="inline-flex items-center gap-1.5">
+                              <Mountain className="h-3.5 w-3.5 shrink-0 text-terracotta" />
+                              <span>Direct Lion Rock View</span>
+                            </span>
+                          </div>
+
+                          <p className="mt-3.5 line-clamp-3 text-sm leading-relaxed text-charcoal-muted">
                             {cabana.description}
                           </p>
 
                           {/* Capacity hint if guest selected more than maxGuests */}
                           {!fitsGuests && activeSearch && (
-                            <p className="mt-3 rounded-xl bg-terracotta-50 px-3.5 py-2 text-xs font-medium text-terracotta-700">
+                            <p className="mt-2.5 rounded-xl bg-terracotta-50 px-3.5 py-2 text-xs font-medium text-terracotta-700">
                               Note: This cabana accommodates up to{' '}
                               {cabana.maxGuests} guests (you selected{' '}
                               {activeSearch.guests}).
@@ -207,17 +268,17 @@ export function CabanasSection({
 
                           {/* Amenities Badges with Lucide Icons */}
                           {cabana.amenities.length > 0 && (
-                            <div className="mt-6">
+                            <div className="mt-4">
                               <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-forest/65">
                                 Signature Amenities
                               </p>
-                              <div className="mt-3 flex flex-wrap gap-2">
+                              <div className="mt-2.5 flex flex-wrap gap-1.5">
                                 {cabana.amenities.slice(0, 6).map((amenity) => {
                                   const Icon = getAmenityIcon(amenity);
                                   return (
                                     <span
                                       key={amenity}
-                                      className="inline-flex items-center gap-1.5 rounded-full border border-forest/10 bg-cream px-3 py-1.5 text-xs font-medium text-forest"
+                                      className="inline-flex items-center gap-1.5 rounded-full border border-forest/10 bg-cream px-2.5 py-1 text-xs font-medium text-forest"
                                     >
                                       <Icon className="h-3.5 w-3.5 text-terracotta" />
                                       {amenity}
@@ -228,7 +289,7 @@ export function CabanasSection({
                                   <button
                                     type="button"
                                     onClick={() => onViewDetails(cabana)}
-                                    className="inline-flex items-center rounded-full border border-terracotta/30 bg-terracotta-50 px-3 py-1.5 text-xs font-semibold text-terracotta-700 hover:bg-terracotta-100"
+                                    className="inline-flex items-center rounded-full border border-terracotta/30 bg-terracotta-50 px-2.5 py-1 text-xs font-semibold text-terracotta-700 hover:bg-terracotta-100"
                                   >
                                     +{cabana.amenities.length - 6} more
                                   </button>
@@ -239,7 +300,7 @@ export function CabanasSection({
                         </div>
 
                         {/* Pricing & Actions Footer */}
-                        <div className="mt-8 flex flex-col gap-5 border-t border-forest/10 pt-6 sm:flex-row sm:items-end sm:justify-between">
+                        <div className="mt-6 flex flex-col gap-4 border-t border-forest/10 pt-5 sm:flex-row sm:items-end sm:justify-between">
                           <div>
                             <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-charcoal-muted">
                               Nightly Rate
@@ -263,11 +324,11 @@ export function CabanasSection({
                             )}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-3">
+                          <div className="flex flex-wrap items-center gap-2.5">
                             <button
                               type="button"
                               onClick={() => onViewDetails(cabana)}
-                              className="btn-outline flex-1 sm:flex-initial"
+                              className="btn-outline flex-1 px-5 py-2.5 sm:flex-initial"
                             >
                               <Eye className="h-4 w-4" />
                               View Details
@@ -275,7 +336,7 @@ export function CabanasSection({
                             <button
                               type="button"
                               onClick={() => onBookCabana(cabana)}
-                              className="btn-terracotta flex-1 sm:flex-initial"
+                              className="btn-terracotta flex-1 px-5 py-2.5 sm:flex-initial"
                             >
                               <CalendarCheck className="h-4 w-4" />
                               Book This Cabana
@@ -324,7 +385,7 @@ export function CabanasSection({
                           whileInView={{ opacity: 1, y: 0 }}
                           viewport={{ once: true, amount: 0.15 }}
                           transition={{ duration: 0.55, delay: idx * 0.1 }}
-                          className="card-luxury group flex flex-col overflow-hidden rounded-3xl"
+                          className="card-luxury group flex flex-col overflow-hidden rounded-3xl transition-all duration-300 hover:border-[#C88A55]/50"
                         >
                           {/* Preview Image */}
                           <div
@@ -334,14 +395,18 @@ export function CabanasSection({
                             <SmartImage
                               src={coverImage}
                               alt={cabana.name}
-                              className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                              className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                             />
                             <div className="absolute inset-0 bg-gradient-to-t from-forest-950/75 via-forest-950/20 to-transparent" />
 
-                            {/* Coming Soon / Maintenance Badge */}
-                            <div className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full border border-gold/45 bg-forest-950/75 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-gold-light backdrop-blur-md">
-                              <Bell className="h-3.5 w-3.5" />
-                              {cabana.status}
+                            {/* Frosted Glass Phase 2 / Status Badge */}
+                            <div className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#1B362D]/80 px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-cream backdrop-blur-md">
+                              <Bell className="h-3 w-3 shrink-0 text-gold-light" />
+                              <span>
+                                {cabana.status === 'Coming Soon'
+                                  ? 'PHASE 2 • OPENING SOON'
+                                  : cabana.status}
+                              </span>
                             </div>
 
                             {/* Capacity Badge */}
@@ -370,8 +435,8 @@ export function CabanasSection({
                               <p className="mt-1.5 font-serif text-base italic text-terracotta-700">
                                 {cabana.tagline}
                               </p>
-                              <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-charcoal-muted">
-                                {cabana.description}
+                              <p className="mt-3 text-sm leading-relaxed text-charcoal-muted">
+                                {getCleanUpcomingDescription(cabana)}
                               </p>
 
                               {/* Teaser amenities */}
@@ -397,19 +462,19 @@ export function CabanasSection({
                               <button
                                 type="button"
                                 onClick={() => onViewDetails(cabana)}
-                                className="btn-outline py-2.5 text-xs sm:flex-initial"
+                                className="btn-outline whitespace-nowrap py-2.5 text-xs sm:flex-initial"
                               >
                                 <Eye className="h-3.5 w-3.5" />
-                                Preview
+                                Explore Concept
                               </button>
                               <a
                                 href={whatsappHref}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="btn-primary flex-1 py-2.5 text-xs sm:text-sm"
+                                className="btn-primary flex-1 whitespace-nowrap py-2.5 text-xs sm:text-sm"
                               >
                                 <MessageCircle className="h-4 w-4 text-gold-light" />
-                                Notify Me / Inquire via WhatsApp
+                                Join Priority Waitlist
                               </a>
                             </div>
                           </div>

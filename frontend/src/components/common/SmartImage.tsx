@@ -1,4 +1,4 @@
-import { useEffect, useState, type ImgHTMLAttributes } from 'react';
+import { useEffect, useRef, useState, type ImgHTMLAttributes } from 'react';
 import { resolveMediaUrl } from '@/api/client';
 
 const FALLBACK_RESORT_IMAGE =
@@ -15,31 +15,45 @@ export function SmartImage({
   fallbackSrc = FALLBACK_RESORT_IMAGE,
   alt = '',
   className = '',
+  loading = 'lazy',
   ...rest
 }: SmartImageProps) {
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const resolved = resolveMediaUrl(src) || fallbackSrc;
   const [currentSrc, setCurrentSrc] = useState(resolved);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     const next = resolveMediaUrl(src) || fallbackSrc;
-    setCurrentSrc(next);
-    setLoaded(false);
-  }, [src, fallbackSrc]);
+    if (next !== currentSrc) {
+      setCurrentSrc(next);
+      setLoaded(false);
+    }
+  }, [src, fallbackSrc, currentSrc]);
+
+  // Immediately mark loaded if the image is already cached in the browser
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, [currentSrc]);
 
   return (
     <img
+      ref={imgRef}
       src={currentSrc}
       alt={alt}
-      loading="lazy"
+      loading={loading}
       onLoad={() => setLoaded(true)}
       onError={() => {
         if (currentSrc !== fallbackSrc) {
           setCurrentSrc(fallbackSrc);
+        } else {
+          setLoaded(true);
         }
-        setLoaded(true);
       }}
-      className={`transition-opacity duration-500 ${
+      className={`transition-opacity duration-300 ${
         loaded ? 'opacity-100' : 'opacity-0'
       } ${className}`}
       {...rest}

@@ -38,75 +38,82 @@ export function CabanaImageCarousel({
       <AnimatePresence mode="wait">
         <motion.div
           key={`${safeImages[currentIndex]}-${currentIndex}`}
-          initial={{ opacity: 0.35, scale: 1.03 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0.35 }}
-          transition={{ duration: 0.45, ease: 'easeOut' }}
+          initial={{ opacity: 0.4 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0.4 }}
+          transition={{ duration: 0.4, ease: 'easeOut' }}
           onClick={onImageClick}
-          className={`h-full w-full ${onImageClick ? 'cursor-pointer' : ''}`}
+          className={`h-full w-full overflow-hidden ${
+            onImageClick ? 'cursor-pointer' : ''
+          }`}
         >
           <SmartImage
             src={safeImages[currentIndex]}
             alt={`${alt} — photo ${currentIndex + 1}`}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
           />
         </motion.div>
       </AnimatePresence>
 
-      {/* Subtle bottom vignette for dot legibility */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-forest-950/65 to-transparent" />
+      {/* Subtle dark bottom gradient for thumbnail & control legibility */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-forest-950/85 via-forest-950/35 to-transparent" />
 
+      {/* Bottom Interactive Thumbnail Strip + Arrows & Counter */}
       {safeImages.length > 1 && (
-        <>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              goPrev();
-            }}
-            aria-label="Previous cabana photo"
-            className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-forest-950/55 text-cream backdrop-blur-md transition-all hover:bg-forest-950/80 sm:opacity-0 sm:group-hover:opacity-100"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              goNext();
-            }}
-            aria-label="Next cabana photo"
-            className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-forest-950/55 text-cream backdrop-blur-md transition-all hover:bg-forest-950/80 sm:opacity-0 sm:group-hover:opacity-100"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-
-          {/* Counter Pill */}
-          <div className="absolute right-4 top-4 rounded-full border border-white/20 bg-forest-950/55 px-2.5 py-1 text-[11px] font-medium text-cream backdrop-blur-md">
-            {currentIndex + 1} / {safeImages.length}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-3 px-4 pb-3.5 pt-6"
+        >
+          {/* Clickable Mini-Thumbnails */}
+          <div className="flex min-w-0 items-center gap-2 overflow-x-auto py-0.5">
+            {safeImages.map((src, idx) => {
+              const isActive = idx === currentIndex;
+              return (
+                <button
+                  key={`${src}-${idx}`}
+                  type="button"
+                  onClick={() => setCurrentIndex(idx)}
+                  aria-label={`View photo ${idx + 1} of ${safeImages.length}`}
+                  aria-current={isActive ? 'true' : undefined}
+                  className={`relative h-11 w-14 shrink-0 overflow-hidden rounded-lg transition-all duration-300 focus:outline-none sm:h-12 sm:w-16 ${
+                    isActive
+                      ? 'border-2 border-white ring-1 ring-gold-light opacity-100 shadow-md'
+                      : 'border border-white/40 opacity-70 hover:border-white/85 hover:opacity-100'
+                  }`}
+                >
+                  <SmartImage
+                    src={src}
+                    alt={`${alt} thumbnail ${idx + 1}`}
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+              );
+            })}
           </div>
 
-          {/* Dot Indicators */}
-          <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1.5">
-            {safeImages.map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setCurrentIndex(idx);
-                }}
-                aria-label={`View photo ${idx + 1}`}
-                className={`h-2 rounded-full transition-all duration-300 ${
-                  idx === currentIndex
-                    ? 'w-6 bg-gold-light'
-                    : 'w-2 bg-white/55 hover:bg-white/85'
-                }`}
-              />
-            ))}
+          {/* Subtle Prev / Counter / Next Control Pill */}
+          <div className="flex shrink-0 items-center gap-1 rounded-full border border-white/20 bg-forest-950/60 p-1 text-cream backdrop-blur-md">
+            <button
+              type="button"
+              onClick={goPrev}
+              aria-label="Previous cabana photo"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-cream/90 transition-colors hover:bg-white/15 hover:text-white"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <span className="min-w-[2.25rem] text-center text-[11px] font-medium tracking-wider text-cream/95">
+              {currentIndex + 1}/{safeImages.length}
+            </span>
+            <button
+              type="button"
+              onClick={goNext}
+              aria-label="Next cabana photo"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-cream/90 transition-colors hover:bg-white/15 hover:text-white"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

@@ -12,10 +12,21 @@ import {
 
 const LEGACY_OCEAN_VILLA_IMAGE =
   'https://images.unsplash.com/photo-1602002418082-a4443e081dd1?auto=format&fit=crop&w=1400&q=80';
+const LEGACY_KANDALAMA_COASTAL_IMAGE =
+  'https://images.unsplash.com/photo-1596394516093-501ba68a0ba6?auto=format&fit=crop&w=1400&q=80';
+const KANDALAMA_FOREST_INTERIOR_IMAGE =
+  '/images/kandalama-treehouse-interior.jpg';
 const JUNGLE_VILLA_IMAGE =
   'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
 const JUNGLE_VILLA_POOL_IMAGE =
   'https://images.unsplash.com/photo-1675657144236-37e527572cae?auto=format&fit=crop&w=1400&q=80';
+
+const LEGACY_UPCOMING_DESCRIPTIONS: Record<string, string> = {
+  'kandalama-mist-treehouse':
+    'Designed for couples seeking pure seclusion, Kandalama Mist Treehouse rises gracefully among century-old kumbuk and ebony trees. Floor-to-ceiling woven rattan screens open completely onto a wraparound stargazing deck with a hand-carved copper soaking tub. Engineered with passive cross-ventilation, rainwater harvesting, and zero-plastic eco-luxury details throughout.',
+  'pidurangala-horizon-villa':
+    'Our largest sanctuary, Pidurangala Horizon Villa blends Sri Lankan tropical modernism with earthen lime-plaster walls, a shaded infinity-edge salt plunge pool, and dual indoor-outdoor lounging pavilions. Tailored for families or small retreats, it features a dedicated dining deck for private wood-fired Sri Lankan rice & curry dinners beneath a canopy of stars.',
+};
 
 const SEED_CABANAS: ICabana[] = [
   {
@@ -50,7 +61,7 @@ const SEED_CABANAS: ICabana[] = [
     slug: 'kandalama-mist-treehouse',
     tagline: 'Elevated timber sanctuary suspended in the jungle treetops',
     description:
-      'Designed for couples seeking pure seclusion, Kandalama Mist Treehouse rises gracefully among century-old kumbuk and ebony trees. Floor-to-ceiling woven rattan screens open completely onto a wraparound stargazing deck with a hand-carved copper soaking tub. Engineered with passive cross-ventilation, rainwater harvesting, and zero-plastic eco-luxury details throughout.',
+      'Suspended among century-old kumbuk and ebony trees, this secluded treehouse opens via woven rattan screens onto a wraparound stargazing deck. Unwind in a hand-carved copper soaking tub framed by zero-plastic eco-luxury.',
     priceUSD: 285,
     priceLKR: 85500,
     maxGuests: 2,
@@ -67,7 +78,7 @@ const SEED_CABANAS: ICabana[] = [
     ],
     images: [
       'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=1400&q=80',
-      'https://images.unsplash.com/photo-1596394516093-501ba68a0ba6?auto=format&fit=crop&w=1400&q=80',
+      KANDALAMA_FOREST_INTERIOR_IMAGE,
       'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1400&q=80',
     ],
     status: 'Coming Soon',
@@ -77,7 +88,7 @@ const SEED_CABANAS: ICabana[] = [
     slug: 'pidurangala-horizon-villa',
     tagline: 'Expansive architectural eco-pavilion overlooking sacred forest ridges',
     description:
-      'Our largest sanctuary, Pidurangala Horizon Villa blends Sri Lankan tropical modernism with earthen lime-plaster walls, a shaded infinity-edge salt plunge pool, and dual indoor-outdoor lounging pavilions. Tailored for families or small retreats, it features a dedicated dining deck for private wood-fired Sri Lankan rice & curry dinners beneath a canopy of stars.',
+      'Our largest sanctuary pairs earthen tropical modernism with an infinity-edge salt plunge pool and dual indoor-outdoor lounging pavilions. Gather on your private deck for wood-fired Sri Lankan dinners beneath the Sigiriya stars.',
     priceUSD: 350,
     priceLKR: 105000,
     maxGuests: 4,
@@ -146,18 +157,40 @@ export const seedDatabase = async (): Promise<void> => {
       console.log(
         `[Seed] Created cabana: ${cabanaData.name} (${cabanaData.status})`
       );
-    } else if (existing.images.includes(LEGACY_OCEAN_VILLA_IMAGE)) {
-      existing.images = existing.images.map((img) =>
-        img === LEGACY_OCEAN_VILLA_IMAGE ? JUNGLE_VILLA_IMAGE : img
-      );
-      await existing.save();
-      console.log(
-        `[Seed] Replaced legacy ocean placeholder photo on "${cabanaData.name}"`
-      );
     } else {
-      console.log(
-        `[Seed] Cabana "${cabanaData.name}" already exists — skipping`
-      );
+      let updated = false;
+      if (existing.images.includes(LEGACY_OCEAN_VILLA_IMAGE)) {
+        existing.images = existing.images.map((img) =>
+          img === LEGACY_OCEAN_VILLA_IMAGE ? JUNGLE_VILLA_IMAGE : img
+        );
+        updated = true;
+      }
+      if (existing.images.includes(LEGACY_KANDALAMA_COASTAL_IMAGE)) {
+        existing.images = existing.images.map((img) =>
+          img === LEGACY_KANDALAMA_COASTAL_IMAGE
+            ? KANDALAMA_FOREST_INTERIOR_IMAGE
+            : img
+        );
+        updated = true;
+      }
+      if (
+        LEGACY_UPCOMING_DESCRIPTIONS[cabanaData.slug] &&
+        existing.description === LEGACY_UPCOMING_DESCRIPTIONS[cabanaData.slug]
+      ) {
+        existing.description = cabanaData.description;
+        updated = true;
+      }
+
+      if (updated) {
+        await existing.save();
+        console.log(
+          `[Seed] Upgraded legacy seed content on "${cabanaData.name}"`
+        );
+      } else {
+        console.log(
+          `[Seed] Cabana "${cabanaData.name}" already exists — skipping`
+        );
+      }
     }
   }
 };

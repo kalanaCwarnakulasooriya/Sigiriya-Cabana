@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import authRoutes from './authRoutes';
 import bookingRoutes from './bookingRoutes';
 import cabanaRoutes from './cabanaRoutes';
+import experienceRoutes from './experienceRoutes';
 import settingsRoutes from './settingsRoutes';
 import uploadRoutes from './uploadRoutes';
 
@@ -27,6 +28,7 @@ router.get('/health', (_req, res) => {
 router.use('/auth', authRoutes);
 router.use('/cabanas', cabanaRoutes);
 router.use('/bookings', bookingRoutes);
+router.use('/experiences', experienceRoutes);
 router.use('/settings', settingsRoutes);
 router.use('/upload', uploadRoutes);
 

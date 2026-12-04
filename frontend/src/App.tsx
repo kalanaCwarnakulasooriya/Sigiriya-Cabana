@@ -36,6 +36,11 @@ const AdminBookingsPage = lazy(() =>
     default: m.AdminBookingsPage,
   }))
 );
+const AdminExperiencesPage = lazy(() =>
+  import('@/pages/admin/AdminExperiencesPage').then((m) => ({
+    default: m.AdminExperiencesPage,
+  }))
+);
 const AdminSettingsPage = lazy(() =>
   import('@/pages/admin/AdminSettingsPage').then((m) => ({
     default: m.AdminSettingsPage,
@@ -74,6 +79,10 @@ export function App() {
                       <Route index element={<AdminDashboardPage />} />
                       <Route path="cabanas" element={<AdminCabanasPage />} />
                       <Route path="bookings" element={<AdminBookingsPage />} />
+                      <Route
+                        path="experiences"
+                        element={<AdminExperiencesPage />}
+                      />
                       <Route path="settings" element={<AdminSettingsPage />} />
                       <Route
                         path="*"

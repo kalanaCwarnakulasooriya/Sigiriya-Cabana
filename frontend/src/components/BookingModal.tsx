@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
+  Bike,
   CalendarCheck,
   Car,
   Check,
   CheckCircle2,
+  Coffee,
   Copy,
   Loader2,
   MessageCircle,
@@ -14,11 +16,13 @@ import {
   Sparkles,
   Users,
   UtensilsCrossed,
+  Waves,
   X,
   type LucideIcon,
 } from 'lucide-react';
 import {
   createGuestBooking,
+  fetchBookableExperiences,
   fetchCabanas,
   fetchUnavailableDates,
 } from '@/api/endpoints';
@@ -39,41 +43,37 @@ import {
   calculateNights,
   formatInputDate,
 } from '@/utils/resortHelpers';
-import type { Booking, BookingAddOn, Cabana } from '@/types';
-
-interface AddOnOption {
-  id: string;
-  name: string;
-  description: string;
-  priceUSD: number;
-  icon: LucideIcon;
-}
-
-const OPTIONAL_ADD_ONS: AddOnOption[] = [
-  {
-    id: 'airport-pickup',
-    name: 'Airport Pickup (Bandaranaike International Airport)',
-    description: 'Private luxury A/C SUV transfer directly to Sigiriya',
-    priceUSD: 95,
-    icon: Car,
-  },
-  {
-    id: 'village-dinner',
-    name: 'Traditional Sri Lankan Village Dinner',
-    description: 'Lantern-lit clay-pot heirloom rice & curry feast at your cabana',
-    priceUSD: 35,
-    icon: UtensilsCrossed,
-  },
-  {
-    id: 'sunrise-tour',
-    name: 'Guided Sigiriya Lion Rock Sunrise Tour',
-    description: 'Local heritage guide & private tuk-tuk transfer at dawn',
-    priceUSD: 45,
-    icon: Mountain,
-  },
-];
+import type {
+  Booking,
+  BookingAddOn,
+  Cabana,
+  Experience,
+  ExperienceIconKey,
+} from '@/types';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const FALLBACK_CABANA_PHOTO =
+  'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80';
+
+const EXPERIENCE_ICON_MAP: Record<ExperienceIconKey, LucideIcon> = {
+  sparkles: Sparkles,
+  car: Car,
+  utensils: UtensilsCrossed,
+  mountain: Mountain,
+  bike: Bike,
+  coffee: Coffee,
+  waves: Waves,
+};
+
+const getPrimaryCabanaImage = (cabana: Cabana): string => {
+  const first = cabana.images.find((img) => Boolean(img && img.trim()));
+  if (!first) return FALLBACK_CABANA_PHOTO;
+  if (first.includes('photo-1602002418082-a4443e081dd1')) {
+    return 'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
+  }
+  return first;
+};
 
 export function BookingModal() {
   const { isOpen, prefill, closeBookingModal } = useBookingModal();
@@ -87,6 +87,10 @@ export function BookingModal() {
   const [isLoadingCabanas, setIsLoadingCabanas] = useState(false);
   const [selectedCabanaId, setSelectedCabanaId] = useState<string>('');
 
+  // Dynamic admin-managed bookable add-ons
+  const [bookableAddOns, setBookableAddOns] = useState<Experience[]>([]);
+  const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>([]);
+
   // Availability dates
   const [blockedDates, setBlockedDates] = useState<string[]>([]);
   const [isLoadingDates, setIsLoadingDates] = useState(false);
@@ -96,14 +100,13 @@ export function BookingModal() {
     null
   );
 
-  // Guest details & add-ons
+  // Guest details
   const [adults, setAdults] = useState<number>(2);
   const [children, setChildren] = useState<number>(0);
   const [guestName, setGuestName] = useState<string>('');
   const [guestEmail, setGuestEmail] = useState<string>('');
   const [guestPhone, setGuestPhone] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
-  const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>([]);
 
   // Submission & feedback
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -121,7 +124,7 @@ export function BookingModal() {
     [availableCabanas, selectedCabanaId]
   );
 
-  // Load Available cabanas & apply prefill each time modal opens
+  // Load Available cabanas, dynamic add-ons & apply prefill each time modal opens
   useEffect(() => {
     if (!isOpen) {
       setOpenPicker(null);
@@ -139,13 +142,21 @@ export function BookingModal() {
     setAdults(prefill.guests && prefill.guests >= 1 ? prefill.guests : 2);
     setChildren(0);
 
-    const loadCabanas = async () => {
+    const loadModalData = async () => {
       setIsLoadingCabanas(true);
       try {
-        const all = await fetchCabanas();
+        const [allCabanas, activeAddOns] = await Promise.all([
+          fetchCabanas(),
+          fetchBookableExperiences().catch(() => [] as Experience[]),
+        ]);
         if (cancelled) return;
-        const openCabanas = all.filter((c) => c.status === 'Available');
+
+        const openCabanas = allCabanas.filter((c) => c.status === 'Available');
         setAvailableCabanas(openCabanas);
+        setBookableAddOns(activeAddOns);
+        setSelectedAddOnIds((prev) =>
+          prev.filter((id) => activeAddOns.some((item) => item._id === id))
+        );
 
         const preferredId = prefill.cabana?._id || prefill.cabanaId;
         const matched = openCabanas.find((c) => c._id === preferredId);
@@ -159,7 +170,7 @@ export function BookingModal() {
         }
       } catch (err) {
         if (!cancelled) {
-          // If prefill provided an available cabana object, still allow showing it
+          setBookableAddOns([]);
           if (prefill.cabana && prefill.cabana.status === 'Available') {
             setAvailableCabanas([prefill.cabana]);
             setSelectedCabanaId(prefill.cabana._id);
@@ -177,7 +188,7 @@ export function BookingModal() {
       }
     };
 
-    void loadCabanas();
+    void loadModalData();
 
     document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
@@ -270,18 +281,21 @@ export function BookingModal() {
   const isPastCheckIn = Boolean(checkIn && checkIn < todayStr);
 
   const selectedAddOns: BookingAddOn[] = useMemo(() => {
-    return OPTIONAL_ADD_ONS.filter((opt) =>
-      selectedAddOnIds.includes(opt.id)
-    ).map((opt) => ({
-      name: opt.name,
-      priceUSD: opt.priceUSD,
-      priceLKR: convertUsdToLkr(opt.priceUSD),
-      quantity: 1,
-    }));
-  }, [selectedAddOnIds, convertUsdToLkr]);
+    return bookableAddOns
+      .filter((opt) => selectedAddOnIds.includes(opt._id))
+      .map((opt) => ({
+        name: opt.name,
+        priceUSD: opt.priceUSD,
+        priceLKR:
+          opt.priceLKR > 0 ? opt.priceLKR : convertUsdToLkr(opt.priceUSD),
+        quantity: 1,
+      }));
+  }, [bookableAddOns, selectedAddOnIds, convertUsdToLkr]);
 
-  const stayUSD = selectedCabana && nights > 0 ? selectedCabana.priceUSD * nights : 0;
-  const stayLKR = selectedCabana && nights > 0 ? selectedCabana.priceLKR * nights : 0;
+  const stayUSD =
+    selectedCabana && nights > 0 ? selectedCabana.priceUSD * nights : 0;
+  const stayLKR =
+    selectedCabana && nights > 0 ? selectedCabana.priceLKR * nights : 0;
 
   const addOnsUSD = selectedAddOns.reduce((sum, a) => sum + a.priceUSD, 0);
   const addOnsLKR = selectedAddOns.reduce((sum, a) => sum + a.priceLKR, 0);
@@ -401,16 +415,6 @@ export function BookingModal() {
       return;
     }
 
-    const addOnsText =
-      selectedAddOns.length > 0
-        ? selectedAddOns
-            .map(
-              (a) =>
-                `  • ${a.name} (${formatPrice(a.priceUSD, a.priceLKR)})`
-            )
-            .join('\n')
-        : '  • None';
-
     const guestSummary = `${adults} ${adults === 1 ? 'Adult' : 'Adults'}${
       children > 0
         ? `, ${children} ${children === 1 ? 'Child' : 'Children'}`
@@ -426,10 +430,18 @@ export function BookingModal() {
       `*Check-out:* ${checkOut}`,
       `*Duration:* ${nights} ${nights === 1 ? 'Night' : 'Nights'}`,
       `*Guests:* ${guestSummary}`,
-      `*Selected Add-ons:*`,
-      addOnsText,
-      `*Estimated Total:* ${formatPrice(totalUSD, totalLKR)} (${currency})`,
     ];
+
+    if (selectedAddOns.length > 0) {
+      const addOnsText = selectedAddOns
+        .map((a) => `  • ${a.name} (${formatPrice(a.priceUSD, a.priceLKR)})`)
+        .join('\n');
+      messageLines.push(`*Selected Add-ons:*`, addOnsText);
+    }
+
+    messageLines.push(
+      `*Estimated Total:* ${formatPrice(totalUSD, totalLKR)} (${currency})`
+    );
 
     if (guestName.trim()) {
       messageLines.push('', `*Guest Name:* ${guestName.trim()}`);
@@ -487,10 +499,10 @@ export function BookingModal() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 14 }}
             transition={{ duration: 0.28, ease: 'easeOut' }}
-            className="relative z-10 flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-gold/30 bg-cream shadow-2xl"
+            className="relative z-10 flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-stone-200/80 bg-[#FAF8F5] shadow-2xl"
           >
-            {/* Sticky Modal Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-forest/10 bg-white px-5 py-4 sm:px-8">
+            {/* Refined Modal Header */}
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200/70 bg-[#FAF8F5] px-6 py-4 lg:px-8">
               <div>
                 <span className="eyebrow-label text-[10px]">
                   <Sparkles className="h-3 w-3" />
@@ -517,7 +529,7 @@ export function BookingModal() {
                   type="button"
                   onClick={closeBookingModal}
                   aria-label="Close booking modal"
-                  className="flex h-10 w-10 items-center justify-center rounded-full border border-forest/15 bg-cream text-forest transition-colors hover:bg-cream-soft"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white text-forest transition-colors hover:border-[#C88A55]/50 hover:bg-cream-soft"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -525,7 +537,7 @@ export function BookingModal() {
             </div>
 
             {/* Scrollable Modal Content */}
-            <div className="overflow-y-auto p-5 sm:p-8">
+            <div className="overflow-y-auto p-6 lg:p-8">
               {confirmedBooking && selectedCabana ? (
                 /* ===================== CONFIRMATION SCREEN ===================== */
                 <motion.div
@@ -582,8 +594,8 @@ export function BookingModal() {
                   </div>
 
                   {/* Itemized Confirmation Card */}
-                  <div className="mt-7 rounded-2xl border border-forest/10 bg-white p-5 text-left text-sm shadow-luxury-sm">
-                    <div className="grid gap-3 border-b border-forest/10 pb-4 sm:grid-cols-2">
+                  <div className="mt-7 rounded-2xl border border-stone-200/80 bg-white p-5 text-left text-sm shadow-luxury-sm">
+                    <div className="grid gap-3 border-b border-stone-200/70 pb-4 sm:grid-cols-2">
                       <div>
                         <span className="text-[11px] uppercase tracking-wider text-charcoal-muted">
                           Cabana
@@ -623,7 +635,7 @@ export function BookingModal() {
                     </div>
 
                     {confirmedBooking.addOns.length > 0 && (
-                      <div className="border-b border-forest/10 py-3">
+                      <div className="border-b border-stone-200/70 py-3">
                         <span className="text-[11px] uppercase tracking-wider text-charcoal-muted">
                           Selected Add-ons
                         </span>
@@ -657,7 +669,7 @@ export function BookingModal() {
                   </div>
 
                   {/* Next Steps */}
-                  <div className="mt-5 rounded-2xl border border-forest/10 bg-cream-soft px-5 py-4 text-left text-xs leading-relaxed text-charcoal-muted">
+                  <div className="mt-5 rounded-2xl border border-stone-200/80 bg-cream-soft px-5 py-4 text-left text-xs leading-relaxed text-charcoal-muted">
                     <strong className="text-forest">Next Steps:</strong> No
                     payment is charged today. Our team will verify your dates
                     and send confirmation details to{' '}
@@ -724,19 +736,19 @@ export function BookingModal() {
                   </a>
                 </div>
               ) : (
-                /* ===================== BOOKING FORM ===================== */
+                /* ===================== BALANCED 2-COLUMN LUXURY FORM ===================== */
                 <form
                   onSubmit={handleConfirmBooking}
                   noValidate
-                  className="grid gap-8 lg:grid-cols-12"
+                  className="grid gap-6 lg:grid-cols-12 lg:gap-8"
                 >
-                  {/* LEFT COLUMN: Cabana Picker, Live Calendar & Optional Add-ons */}
-                  <div className="space-y-6 lg:col-span-7">
-                    {/* 1. Cabana Selection */}
+                  {/* LEFT COLUMN: Stay Configuration (Cabana, Dates, Guests, Dynamic Add-ons) */}
+                  <div className="space-y-5 lg:col-span-6">
+                    {/* Selected Sanctuary */}
                     <div>
-                      <label className="block text-xs font-semibold uppercase tracking-[0.18em] text-forest">
-                        1. Select Your Cabana
-                      </label>
+                      <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
+                        Your Sanctuary
+                      </span>
 
                       {availableCabanas.length > 1 ? (
                         <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
@@ -749,14 +761,15 @@ export function BookingModal() {
                                 onClick={() => setSelectedCabanaId(cabana._id)}
                                 className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition-all ${
                                   active
-                                    ? 'border-forest bg-forest text-cream shadow-luxury-sm'
-                                    : 'border-forest/15 bg-white text-forest hover:border-terracotta/50'
+                                    ? 'border-[#1B362D] bg-[#1B362D] text-cream shadow-luxury-sm'
+                                    : 'border-stone-200/80 bg-white text-forest hover:border-[#C88A55]/50'
                                 }`}
                               >
-                                <div className="h-14 w-16 shrink-0 overflow-hidden rounded-xl bg-forest-900">
+                                <div className="h-14 w-16 shrink-0 overflow-hidden rounded-xl bg-cream-deep">
                                   <SmartImage
-                                    src={cabana.images[0] || ''}
+                                    src={getPrimaryCabanaImage(cabana)}
                                     alt={cabana.name}
+                                    loading="eager"
                                     className="h-full w-full object-cover"
                                   />
                                 </div>
@@ -784,29 +797,30 @@ export function BookingModal() {
                         </div>
                       ) : (
                         selectedCabana && (
-                          <div className="mt-2.5 flex items-center gap-4 rounded-2xl border border-forest/15 bg-white p-3.5 shadow-luxury-sm">
-                            <div className="h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-forest-900">
+                          <div className="mt-2.5 flex items-center gap-4 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-luxury-sm">
+                            <div className="h-20 w-24 shrink-0 overflow-hidden rounded-xl bg-cream-deep">
                               <SmartImage
-                                src={selectedCabana.images[0] || ''}
+                                src={getPrimaryCabanaImage(selectedCabana)}
                                 alt={selectedCabana.name}
+                                loading="eager"
                                 className="h-full w-full object-cover"
                               />
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
                                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                                   Available
                                 </span>
-                                <span className="inline-flex items-center gap-1 text-[11px] text-charcoal-muted">
-                                  <Users className="h-3 w-3" />
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-charcoal-muted">
+                                  <Users className="h-3 w-3 text-[#C88A55]" />
                                   Max {selectedCabana.maxGuests} Guests
                                 </span>
                               </div>
                               <p className="mt-1 truncate font-serif text-xl font-semibold text-forest">
                                 {selectedCabana.name}
                               </p>
-                              <p className="text-xs font-medium text-terracotta-700">
+                              <p className="mt-0.5 text-xs font-medium text-terracotta-700">
                                 {formatPrice(
                                   selectedCabana.priceUSD,
                                   selectedCabana.priceLKR
@@ -819,113 +833,24 @@ export function BookingModal() {
                       )}
                     </div>
 
-                    {/* 2. Live Availability Date Picker */}
-                    <div>
-                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-[0.18em] text-forest">
-                          2. Choose Check-in & Check-out Dates
+                    {/* Stay Dates */}
+                    <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-luxury-sm">
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
+                          Stay Dates
                         </span>
                         <div className="flex items-center gap-2">
                           {isLoadingDates && (
                             <span className="inline-flex items-center gap-1.5 text-[11px] text-charcoal-muted">
                               <Loader2 className="h-3 w-3 animate-spin text-terracotta" />
-                              Syncing calendar...
+                              Syncing...
                             </span>
                           )}
-                          {!isLoadingDates && blockedDates.length > 0 && (
-                            <span className="text-[11px] text-charcoal-muted">
-                              {blockedDates.length} night
-                              {blockedDates.length === 1 ? '' : 's'} reserved
+                          {nights > 0 && !hasOverlap && !isPastCheckIn && (
+                            <span className="rounded-full bg-[#1B362D]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#1B362D]">
+                              {nights} {nights === 1 ? 'Night' : 'Nights'}
                             </span>
                           )}
-                        </div>
-                      </div>
-
-                      <div className="rounded-2xl border border-forest/12 bg-white p-4 shadow-luxury-sm">
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <LuxuryDatePicker
-                            id="booking-check-in"
-                            label="Check-in"
-                            placeholder="Select check-in"
-                            value={checkIn}
-                            onChange={handleModalCheckInChange}
-                            minDate={todayStr}
-                            disabledDates={blockedDates}
-                            rangeStart={checkIn}
-                            rangeEnd={checkOut}
-                            mode="checkIn"
-                            variant="modal"
-                            isLoadingDates={isLoadingDates}
-                            error={isPastCheckIn || hasOverlap}
-                            showLegend
-                            isOpen={openPicker === 'checkIn'}
-                            onOpenChange={(open) =>
-                              setOpenPicker((prev) =>
-                                open
-                                  ? 'checkIn'
-                                  : prev === 'checkIn'
-                                    ? null
-                                    : prev
-                              )
-                            }
-                          />
-
-                          <LuxuryDatePicker
-                            id="booking-check-out"
-                            label="Check-out"
-                            placeholder="Select check-out"
-                            value={checkOut}
-                            onChange={handleModalCheckOutChange}
-                            minDate={checkIn || todayStr}
-                            disabledDates={blockedDates}
-                            rangeStart={checkIn}
-                            rangeEnd={checkOut}
-                            mode="checkOut"
-                            variant="modal"
-                            isLoadingDates={isLoadingDates}
-                            error={hasOverlap}
-                            showLegend
-                            isOpen={openPicker === 'checkOut'}
-                            onOpenChange={(open) =>
-                              setOpenPicker((prev) =>
-                                open
-                                  ? 'checkOut'
-                                  : prev === 'checkOut'
-                                    ? null
-                                    : prev
-                              )
-                            }
-                          />
-                        </div>
-
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-forest/10 pt-3 text-xs">
-                          {nights > 0 ? (
-                            <span className="inline-flex items-center gap-2 font-medium text-forest">
-                              <span
-                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-white ${
-                                  hasOverlap || isPastCheckIn
-                                    ? 'bg-rose-600'
-                                    : 'bg-forest'
-                                }`}
-                              >
-                                {nights} {nights === 1 ? 'night' : 'nights'}
-                              </span>
-                              <span className="text-charcoal-muted">
-                                {isLoadingDates
-                                  ? 'Checking live availability...'
-                                  : hasOverlap || isPastCheckIn
-                                    ? 'Dates unavailable for this cabana'
-                                    : 'Live availability verified'}
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="text-charcoal-muted">
-                              {checkIn
-                                ? 'Now choose your Check-out date on the calendar.'
-                                : 'Click Check-in to open the live availability calendar.'}
-                            </span>
-                          )}
-
                           {(checkIn || checkOut) && (
                             <button
                               type="button"
@@ -935,111 +860,191 @@ export function BookingModal() {
                                 setFormError(null);
                                 setOpenPicker(null);
                               }}
-                              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-terracotta-700 transition-colors hover:bg-terracotta-50"
+                              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold text-terracotta-700 transition-colors hover:bg-terracotta-50"
                             >
                               <RotateCcw className="h-3 w-3" />
-                              Clear dates
+                              Clear
                             </button>
                           )}
                         </div>
                       </div>
 
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <LuxuryDatePicker
+                          id="booking-check-in"
+                          label="Check-in"
+                          placeholder="Select check-in"
+                          value={checkIn}
+                          onChange={handleModalCheckInChange}
+                          minDate={todayStr}
+                          disabledDates={blockedDates}
+                          rangeStart={checkIn}
+                          rangeEnd={checkOut}
+                          mode="checkIn"
+                          variant="modal"
+                          isLoadingDates={isLoadingDates}
+                          error={isPastCheckIn || hasOverlap}
+                          showLegend
+                          isOpen={openPicker === 'checkIn'}
+                          onOpenChange={(open) =>
+                            setOpenPicker((prev) =>
+                              open
+                                ? 'checkIn'
+                                : prev === 'checkIn'
+                                  ? null
+                                  : prev
+                            )
+                          }
+                        />
+
+                        <LuxuryDatePicker
+                          id="booking-check-out"
+                          label="Check-out"
+                          placeholder="Select check-out"
+                          value={checkOut}
+                          onChange={handleModalCheckOutChange}
+                          minDate={checkIn || todayStr}
+                          disabledDates={blockedDates}
+                          rangeStart={checkIn}
+                          rangeEnd={checkOut}
+                          mode="checkOut"
+                          variant="modal"
+                          isLoadingDates={isLoadingDates}
+                          error={hasOverlap}
+                          showLegend
+                          isOpen={openPicker === 'checkOut'}
+                          onOpenChange={(open) =>
+                            setOpenPicker((prev) =>
+                              open
+                                ? 'checkOut'
+                                : prev === 'checkOut'
+                                  ? null
+                                  : prev
+                            )
+                          }
+                        />
+                      </div>
+
                       {(hasOverlap || isPastCheckIn) && (
-                        <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                        <div className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
                           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                           <span>
                             {isPastCheckIn
-                              ? 'Your pre-selected Check-in date is in the past. Please choose upcoming dates.'
-                              : 'Your pre-selected range overlaps an already booked date. Please pick available dates on the calendar.'}
+                              ? 'Your selected Check-in date is in the past. Please choose upcoming dates.'
+                              : 'Your selected range overlaps an already booked date. Please choose open dates.'}
                           </span>
                         </div>
                       )}
                     </div>
 
-                    {/* 3. Optional Eco-Luxury Add-ons */}
-                    <div>
-                      <label className="block text-xs font-semibold uppercase tracking-[0.18em] text-forest">
-                        3. Optional Experiences & Transfers
-                      </label>
-                      <div className="mt-2.5 space-y-2.5">
-                        {OPTIONAL_ADD_ONS.map((addon) => {
-                          const Icon = addon.icon;
-                          const checked = selectedAddOnIds.includes(addon.id);
-                          const priceLKR = convertUsdToLkr(addon.priceUSD);
+                    {/* Guests (Adults & Children) */}
+                    <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-luxury-sm">
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
+                          Guests
+                        </span>
+                        {selectedCabana && (
+                          <span className="text-[11px] text-charcoal-muted">
+                            Up to {selectedCabana.maxGuests} guests
+                          </span>
+                        )}
+                      </div>
 
-                          return (
-                            <label
-                              key={addon.id}
-                              className={`flex cursor-pointer items-start gap-3.5 rounded-2xl border p-3.5 transition-all ${
-                                checked
-                                  ? 'border-terracotta bg-terracotta-50/70 shadow-sm'
-                                  : 'border-forest/12 bg-white hover:border-forest/30'
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleAddOn(addon.id)}
-                                className="mt-1 h-4 w-4 rounded border-forest/30 text-forest accent-forest focus:ring-terracotta"
-                              />
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cream text-terracotta-600">
-                                <Icon className="h-4 w-4" />
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                  <span className="text-sm font-semibold text-forest">
-                                    {addon.name}
-                                  </span>
-                                  <span className="text-xs font-semibold text-terracotta-700">
-                                    +{formatPrice(addon.priceUSD, priceLKR)}
-                                  </span>
-                                </div>
-                                <p className="mt-0.5 text-xs text-charcoal-muted">
-                                  {addon.description}
-                                </p>
-                              </div>
-                            </label>
-                          );
-                        })}
+                      <div className="grid grid-cols-2 gap-3">
+                        <LuxurySelect
+                          id="booking-adults"
+                          label="Adults"
+                          labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
+                          variant="field"
+                          value={adults}
+                          options={adultOptions}
+                          onChange={setAdults}
+                        />
+
+                        <LuxurySelect
+                          id="booking-children"
+                          label="Children"
+                          labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
+                          variant="field"
+                          value={children}
+                          options={childOptions}
+                          onChange={setChildren}
+                        />
                       </div>
                     </div>
+
+                    {/* Optional Experiences & Add-ons — Only rendered when active items exist in Admin */}
+                    {bookableAddOns.length > 0 && (
+                      <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-luxury-sm">
+                        <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
+                          Optional Experiences & Add-ons
+                        </span>
+
+                        <div className="mt-3 space-y-2.5">
+                          {bookableAddOns.map((addon) => {
+                            const Icon =
+                              EXPERIENCE_ICON_MAP[addon.icon] ?? Sparkles;
+                            const checked = selectedAddOnIds.includes(
+                              addon._id
+                            );
+                            const priceLKR =
+                              addon.priceLKR > 0
+                                ? addon.priceLKR
+                                : convertUsdToLkr(addon.priceUSD);
+
+                            return (
+                              <label
+                                key={addon._id}
+                                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-all ${
+                                  checked
+                                    ? 'border-[#C88A55] bg-[#FAF8F5] shadow-sm'
+                                    : 'border-stone-200/80 bg-white hover:border-[#C88A55]/45'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleAddOn(addon._id)}
+                                  className="mt-1 h-4 w-4 rounded border-forest/30 text-forest accent-forest focus:ring-terracotta"
+                                />
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cream text-terracotta-600">
+                                  <Icon className="h-4 w-4" />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                    <span className="text-sm font-semibold text-forest">
+                                      {addon.name}
+                                    </span>
+                                    <span className="text-xs font-semibold text-terracotta-700">
+                                      +{formatPrice(addon.priceUSD, priceLKR)}
+                                    </span>
+                                  </div>
+                                  {addon.description && (
+                                    <p className="mt-0.5 text-xs text-charcoal-muted">
+                                      {addon.description}
+                                    </p>
+                                  )}
+                                </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  {/* RIGHT COLUMN: Guest Details, Price Breakdown & Dual Actions */}
-                  <div className="flex flex-col justify-between space-y-6 lg:col-span-5">
+                  {/* RIGHT COLUMN: Guest Details & Dark Forest Price Summary */}
+                  <div className="flex flex-col justify-between space-y-5 lg:col-span-6">
                     {/* Guest Details Form */}
-                    <div className="rounded-2xl border border-forest/12 bg-white p-5 shadow-luxury-sm">
-                      <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-forest">
-                        4. Guest Details
+                    <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-luxury-sm sm:p-6">
+                      <h3 className="text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
+                        Guest Details
                       </h3>
 
-                      <div className="mt-4 space-y-3.5">
-                        {/* Adults & Children */}
-                        <div className="grid grid-cols-2 gap-3">
-                          <LuxurySelect
-                            id="booking-adults"
-                            label="Adults"
-                            labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
-                            variant="field"
-                            value={adults}
-                            options={adultOptions}
-                            onChange={setAdults}
-                          />
-
-                          <LuxurySelect
-                            id="booking-children"
-                            label="Children"
-                            labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
-                            variant="field"
-                            value={children}
-                            options={childOptions}
-                            onChange={setChildren}
-                          />
-                        </div>
-
+                      <div className="mt-4 space-y-4">
                         <label className="block">
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                            Guest Full Name *
+                            Full Name *
                           </span>
                           <input
                             type="text"
@@ -1047,58 +1052,67 @@ export function BookingModal() {
                             value={guestName}
                             onChange={(e) => setGuestName(e.target.value)}
                             placeholder="e.g., Dilshan Fernando"
-                            className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                            className="mt-1.5 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2.5 text-sm text-forest transition-colors focus:border-[#C88A55] focus:bg-white focus:outline-none"
                           />
                         </label>
 
-                        <label className="block">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                            Email Address *
-                          </span>
-                          <input
-                            type="email"
-                            required
-                            value={guestEmail}
-                            onChange={(e) => setGuestEmail(e.target.value)}
-                            placeholder="you@example.com"
-                            className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-                          />
-                        </label>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <label className="block">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                              Email Address *
+                            </span>
+                            <input
+                              type="email"
+                              required
+                              value={guestEmail}
+                              onChange={(e) => setGuestEmail(e.target.value)}
+                              placeholder="you@example.com"
+                              className="mt-1.5 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2.5 text-sm text-forest transition-colors focus:border-[#C88A55] focus:bg-white focus:outline-none"
+                            />
+                          </label>
+
+                          <label className="block">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                              WhatsApp / Phone *
+                            </span>
+                            <input
+                              type="tel"
+                              required
+                              value={guestPhone}
+                              onChange={(e) => setGuestPhone(e.target.value)}
+                              placeholder="+94 77 123 4567"
+                              className="mt-1.5 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2.5 text-sm text-forest transition-colors focus:border-[#C88A55] focus:bg-white focus:outline-none"
+                            />
+                          </label>
+                        </div>
 
                         <label className="block">
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                            WhatsApp / Phone Number *
-                          </span>
-                          <input
-                            type="tel"
-                            required
-                            value={guestPhone}
-                            onChange={(e) => setGuestPhone(e.target.value)}
-                            placeholder="+94 77 123 4567"
-                            className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-                          />
-                        </label>
-
-                        <label className="block">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                            Special Requests / Notes
+                            Special Requests
                           </span>
                           <textarea
                             rows={2}
                             value={notes}
                             onChange={(e) => setNotes(e.target.value)}
                             placeholder="Arrival time, dietary needs, honeymoon decor..."
-                            className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                            className="mt-1.5 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2.5 text-sm text-forest transition-colors focus:border-[#C88A55] focus:bg-white focus:outline-none"
                           />
                         </label>
                       </div>
                     </div>
 
-                    {/* Live Itemized Price Breakdown */}
-                    <div className="rounded-2xl border border-gold/35 bg-forest p-5 text-cream shadow-luxury">
-                      <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-light">
-                        Price Breakdown ({currency})
-                      </h3>
+                    {/* Dark Forest Green Price Breakdown & Action Card */}
+                    <div className="rounded-2xl border border-gold/30 bg-[#1B362D] p-5 text-cream shadow-luxury sm:p-6">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-light">
+                          Price Breakdown ({currency})
+                        </h3>
+                        {nights > 0 && (
+                          <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-cream/90">
+                            {nights} {nights === 1 ? 'Night' : 'Nights'}
+                          </span>
+                        )}
+                      </div>
 
                       <div className="mt-4 space-y-2.5 text-sm">
                         {selectedCabana && nights > 0 ? (
@@ -1159,7 +1173,6 @@ export function BookingModal() {
 
                       {/* Dual Booking Actions */}
                       <div className="mt-5 space-y-2.5">
-                        {/* Action 1: Confirm Booking Request (MongoDB Pending) */}
                         <button
                           type="submit"
                           disabled={
@@ -1180,7 +1193,6 @@ export function BookingModal() {
                             : 'Confirm Booking Request'}
                         </button>
 
-                        {/* Action 2: Instant Book via WhatsApp */}
                         <button
                           type="button"
                           onClick={handleBookViaWhatsApp}
