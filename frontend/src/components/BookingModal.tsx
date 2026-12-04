@@ -1118,7 +1118,8 @@ export function BookingModal() {
                                   selectedCabana.priceUSD,
                                   selectedCabana.priceLKR
                                 )}{' '}
-                                / night &middot; Organic Breakfast Included
+                                / night &middot; Room Only &bull; Complimentary
+                                Ceylon Bed Tea
                               </p>
                             </div>
                           </div>
@@ -1520,7 +1521,7 @@ export function BookingModal() {
                         ))}
 
                         <div className="flex items-center justify-between border-t border-white/15 pt-3 text-xs text-gold-light/90">
-                          <span>Organic Ceylon Breakfast</span>
+                          <span>Morning Ceylon Bed Tea</span>
                           <span>Complimentary</span>
                         </div>
 

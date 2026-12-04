@@ -150,8 +150,8 @@ export function Footer() {
             <div className="mt-6 rounded-xl border border-white/10 bg-white/5 p-3.5 text-xs text-cream/70">
               <p className="font-medium text-cream/90">Direct Booking Promise</p>
               <p className="mt-1 leading-relaxed">
-                Best nightly rates in USD or LKR with complimentary organic
-                Ceylon breakfast included.
+                Best nightly rates in USD or LKR with complimentary morning
+                Ceylon bed tea included.
               </p>
             </div>
           </div>

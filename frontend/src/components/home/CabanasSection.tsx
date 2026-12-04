@@ -24,6 +24,8 @@ import {
   buildWhatsAppUrl,
   calculateNights,
   getAmenityIcon,
+  normalizeAmenityLabel,
+  normalizeCabanaDescription,
 } from '@/utils/resortHelpers';
 import type { AvailabilitySearch } from './HeroSection';
 import type { Cabana } from '@/types';
@@ -322,7 +324,7 @@ export function CabanasSection({
                           </div>
 
                           <p className="mt-3.5 line-clamp-3 text-sm leading-relaxed text-charcoal-muted">
-                            {cabana.description}
+                            {normalizeCabanaDescription(cabana.description)}
                           </p>
 
                           {/* Capacity hint if guest selected more than maxGuests */}
@@ -342,14 +344,16 @@ export function CabanasSection({
                               </p>
                               <div className="mt-2.5 flex flex-wrap gap-1.5">
                                 {cabana.amenities.slice(0, 6).map((amenity) => {
-                                  const Icon = getAmenityIcon(amenity);
+                                  const displayAmenity =
+                                    normalizeAmenityLabel(amenity);
+                                  const Icon = getAmenityIcon(displayAmenity);
                                   return (
                                     <span
                                       key={amenity}
                                       className="inline-flex items-center gap-1.5 rounded-full border border-forest/10 bg-cream px-2.5 py-1 text-xs font-medium text-forest"
                                     >
                                       <Icon className="h-3.5 w-3.5 text-terracotta" />
-                                      {amenity}
+                                      {displayAmenity}
                                     </span>
                                   );
                                 })}

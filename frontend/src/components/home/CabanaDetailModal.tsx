@@ -22,6 +22,8 @@ import {
   buildWhatsAppUrl,
   calculateNights,
   getAmenityIcon,
+  normalizeAmenityLabel,
+  normalizeCabanaDescription,
 } from '@/utils/resortHelpers';
 import type { AvailabilitySearch } from './HeroSection';
 import type { Cabana } from '@/types';
@@ -361,7 +363,7 @@ export function CabanaDetailModal({
                 </div>
 
                 <p className="mt-4 text-sm leading-relaxed text-charcoal-muted sm:text-[15px]">
-                  {cabana.description}
+                  {normalizeCabanaDescription(cabana.description)}
                 </p>
 
                 {/* Compact Amenities Grid */}
@@ -372,14 +374,17 @@ export function CabanaDetailModal({
                     </h3>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2 md:grid-cols-3">
                       {cabana.amenities.map((amenity) => {
-                        const Icon = getAmenityIcon(amenity);
+                        const displayAmenity = normalizeAmenityLabel(amenity);
+                        const Icon = getAmenityIcon(displayAmenity);
                         return (
                           <div
                             key={amenity}
                             className="flex items-center gap-2 rounded-xl border border-forest/10 bg-white px-3.5 py-2.5 text-xs font-medium text-forest"
                           >
                             <Icon className="h-3.5 w-3.5 shrink-0 text-terracotta" />
-                            <span className="leading-snug">{amenity}</span>
+                            <span className="leading-snug">
+                              {displayAmenity}
+                            </span>
                           </div>
                         );
                       })}
@@ -391,7 +396,7 @@ export function CabanaDetailModal({
               {/* Sticky Frosted Footer Action Bar */}
               <div className="sticky bottom-0 z-20 flex flex-col items-center justify-between gap-3 border-t border-stone-200/80 bg-[#FAF8F5]/95 px-6 py-4 backdrop-blur-md sm:flex-row sm:px-8">
                 <p className="text-center text-xs text-charcoal-muted sm:text-left">
-                  Complimentary organic Ceylon breakfast & Starlink Wi-Fi
+                  Complimentary morning Ceylon bed tea &amp; Starlink Wi-Fi
                   included with every stay.
                 </p>
 

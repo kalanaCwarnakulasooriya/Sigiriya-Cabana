@@ -84,3 +84,27 @@ export const calculateNights = (checkIn: string, checkOut: string): number => {
   if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return 0;
   return Math.round((end - start) / (1000 * 60 * 60 * 24));
 };
+
+const LEGACY_BREAKFAST_SENTENCE =
+  'Includes daily organic Sri Lankan breakfast served on your timber veranda.';
+const UPDATED_BED_TEA_SENTENCE =
+  'Wake up to complimentary single-estate Ceylon bed tea served on your private timber veranda.';
+
+export const normalizeAmenityLabel = (amenity: string): string => {
+  if (
+    amenity.trim().toLowerCase() === 'complimentary organic ceylon breakfast'
+  ) {
+    return 'Complimentary Morning Ceylon Bed Tea';
+  }
+  return amenity;
+};
+
+export const normalizeCabanaDescription = (description: string): string => {
+  if (description.includes(LEGACY_BREAKFAST_SENTENCE)) {
+    return description.replace(
+      LEGACY_BREAKFAST_SENTENCE,
+      UPDATED_BED_TEA_SENTENCE
+    );
+  }
+  return description;
+};

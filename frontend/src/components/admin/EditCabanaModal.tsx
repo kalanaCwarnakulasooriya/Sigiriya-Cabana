@@ -35,7 +35,7 @@ const PRESET_AMENITIES = [
   'Hot Water',
   'King Four-Poster Organic Linen Bed',
   'Private Balcony / Veranda',
-  'Complimentary Organic Ceylon Breakfast',
+  'Complimentary Morning Ceylon Bed Tea',
   'Artisanal Ceylon Tea & Espresso Bar',
   'Complimentary Bicycles',
   'Dedicated Personal Butler Service',

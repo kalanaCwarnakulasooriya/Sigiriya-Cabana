@@ -10,7 +10,7 @@ import {
 import { SmartImage } from '@/components/common/SmartImage';
 import type { Cabana } from '@/types';
 
-type GalleryCategory = 'All' | 'Cabana' | 'Nature & Views' | 'Dining';
+type GalleryCategory = 'All' | 'Cabana' | 'Nature & Views' | 'Tea & Rituals';
 
 interface GalleryPhoto {
   id: string;
@@ -24,28 +24,15 @@ const CATEGORIES: GalleryCategory[] = [
   'All',
   'Cabana',
   'Nature & Views',
-  'Dining',
+  'Tea & Rituals',
 ];
 
-const CURATED_PHOTOS: GalleryPhoto[] = [
+const CURATED_CABANA_FALLBACKS: GalleryPhoto[] = [
   {
     id: 'curated-cabana-1',
     src: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80',
     title: 'Reclaimed Teak Bedroom Sanctuary',
     category: 'Cabana',
-    aspectClass: 'sm:row-span-2',
-  },
-  {
-    id: 'curated-nature-1',
-    src: '/images/sigiriya-lion-rock.jpg',
-    title: 'Morning Mist Over Sigiriya Lion Rock',
-    category: 'Nature & Views',
-  },
-  {
-    id: 'curated-dining-1',
-    src: 'https://images.unsplash.com/photo-1596797038530-2c107229654b?auto=format&fit=crop&w=1400&q=80',
-    title: 'Heirloom Clay-Pot Sri Lankan Rice & Curry',
-    category: 'Dining',
   },
   {
     id: 'curated-cabana-2',
@@ -54,23 +41,25 @@ const CURATED_PHOTOS: GalleryPhoto[] = [
     category: 'Cabana',
   },
   {
-    id: 'curated-nature-2',
-    src: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1400&q=80',
-    title: 'Golden Hour Canopy & Tranquil Lakes',
-    category: 'Nature & Views',
-    aspectClass: 'sm:row-span-2',
-  },
-  {
-    id: 'curated-dining-2',
-    src: 'https://images.unsplash.com/photo-1533089860892-a7c6f0a88666?auto=format&fit=crop&w=1400&q=80',
-    title: 'Organic Ceylon Breakfast on the Veranda',
-    category: 'Dining',
-  },
-  {
     id: 'curated-cabana-3',
     src: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1400&q=80',
     title: 'Lantern-Lit Evening Pavilion',
     category: 'Cabana',
+  },
+];
+
+const CURATED_NATURE_PHOTOS: GalleryPhoto[] = [
+  {
+    id: 'curated-nature-1',
+    src: '/images/sigiriya-lion-rock.jpg',
+    title: 'Morning Mist Over Sigiriya Lion Rock',
+    category: 'Nature & Views',
+  },
+  {
+    id: 'curated-nature-2',
+    src: '/images/kandalama-reservoir.jpg',
+    title: 'Golden Hour Canopy & Tranquil Lakes',
+    category: 'Nature & Views',
   },
   {
     id: 'curated-nature-3',
@@ -78,13 +67,41 @@ const CURATED_PHOTOS: GalleryPhoto[] = [
     title: 'Wild Elephants of Minneriya Reserve',
     category: 'Nature & Views',
   },
+];
+
+const CURATED_TEA_RITUAL_PHOTOS: GalleryPhoto[] = [
   {
-    id: 'curated-dining-3',
+    id: 'curated-tea-1',
+    src: '/images/ceylon-bed-tea-veranda.jpg',
+    title: 'Morning Ceylon Bed Tea on the Veranda',
+    category: 'Tea & Rituals',
+  },
+  {
+    id: 'curated-tea-2',
+    src: '/images/welcome-herbal-refreshments.jpg',
+    title: 'Welcome Herbal Infusion & Refreshments',
+    category: 'Tea & Rituals',
+  },
+  {
+    id: 'curated-tea-3',
     src: 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=1400&q=80',
     title: 'High-Grown Single-Estate Ceylon Tea Ritual',
-    category: 'Dining',
+    category: 'Tea & Rituals',
   },
 ];
+
+const sanitizeGalleryCabanaImage = (img: string): string => {
+  if (img.includes('photo-1602002418082-a4443e081dd1')) {
+    return 'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
+  }
+  if (img.includes('photo-1596394516093-501ba68a0ba6')) {
+    return '/images/kandalama-treehouse-interior.jpg';
+  }
+  return img;
+};
+
+// Indices in the 9-item balanced bento grid that span 2 rows (9 items + 3 tall spans = 12 cells = 4x3 full rows, zero orphans)
+const TALL_BENTO_INDICES = new Set([0, 4, 6]);
 
 interface GallerySectionProps {
   cabanas: Cabana[];
@@ -94,35 +111,50 @@ export function GallerySection({ cabanas }: GallerySectionProps) {
   const [activeCategory, setActiveCategory] = useState<GalleryCategory>('All');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  // Merge uploaded/dynamic cabana photos (deduplicated) with curated sanctuary photography
+  // Build a perfectly balanced 9-photo gallery (3 Cabana, 3 Nature & Views, 3 Tea & Rituals)
   const allPhotos = useMemo<GalleryPhoto[]>(() => {
     const seen = new Set<string>();
-    const dynamicCabanaPhotos: GalleryPhoto[] = [];
+    const cabanaPhotos: GalleryPhoto[] = [];
 
     for (const cabana of cabanas) {
-      cabana.images.forEach((img, idx) => {
-        if (img && !seen.has(img)) {
-          seen.add(img);
-          dynamicCabanaPhotos.push({
+      for (let idx = 0; idx < cabana.images.length; idx++) {
+        if (cabanaPhotos.length >= 3) break;
+        const raw = cabana.images[idx];
+        const src = raw ? sanitizeGalleryCabanaImage(raw) : '';
+        if (src && !seen.has(src)) {
+          seen.add(src);
+          cabanaPhotos.push({
             id: `cabana-${cabana._id}-${idx}`,
-            src: img,
+            src,
             title: `${cabana.name} — View ${idx + 1}`,
             category: 'Cabana',
-            aspectClass: idx === 0 ? 'sm:row-span-2' : undefined,
           });
         }
-      });
+      }
+      if (cabanaPhotos.length >= 3) break;
     }
 
-    const combined: GalleryPhoto[] = [...dynamicCabanaPhotos.slice(0, 4)];
-    for (const photo of CURATED_PHOTOS) {
-      if (!seen.has(photo.src)) {
-        seen.add(photo.src);
-        combined.push(photo);
+    for (const fallback of CURATED_CABANA_FALLBACKS) {
+      if (cabanaPhotos.length >= 3) break;
+      if (!seen.has(fallback.src)) {
+        seen.add(fallback.src);
+        cabanaPhotos.push(fallback);
       }
     }
 
-    return combined;
+    // Interleave 3x3 so the All view blends architecture, wildlife/views, and tea rituals rhythmically
+    const interleaved: GalleryPhoto[] = [];
+    for (let i = 0; i < 3; i++) {
+      if (cabanaPhotos[i]) interleaved.push(cabanaPhotos[i]);
+      if (CURATED_NATURE_PHOTOS[i]) interleaved.push(CURATED_NATURE_PHOTOS[i]);
+      if (CURATED_TEA_RITUAL_PHOTOS[i])
+        interleaved.push(CURATED_TEA_RITUAL_PHOTOS[i]);
+    }
+
+    return interleaved.map((photo, idx) => ({
+      ...photo,
+      aspectClass: TALL_BENTO_INDICES.has(idx) ? 'sm:row-span-2' : undefined,
+    }));
   }, [cabanas]);
 
   const filteredPhotos = useMemo(() => {
@@ -181,7 +213,8 @@ export function GallerySection({ cabanas }: GallerySectionProps) {
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-charcoal-muted sm:text-base">
             Step inside our architectural timber cabanas, misty morning views
-            toward Lion Rock, and open-air island dining.
+            toward Lion Rock, and complimentary morning Ceylon bed tea on your
+            private timber veranda.
           </p>
         </motion.div>
 
@@ -216,10 +249,10 @@ export function GallerySection({ cabanas }: GallerySectionProps) {
           })}
         </div>
 
-        {/* Responsive Masonry-Inspired Bento Grid */}
+        {/* Balanced Masonry Bento Grid (Zero Orphan Rows) */}
         <motion.div
           layout
-          className="mt-12 grid auto-rows-[220px] grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          className="mt-12 grid auto-rows-[220px] grid-flow-dense grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
         >
           <AnimatePresence mode="popLayout">
             {filteredPhotos.map((photo, index) => (

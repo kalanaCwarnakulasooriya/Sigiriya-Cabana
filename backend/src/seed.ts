@@ -21,6 +21,13 @@ const JUNGLE_VILLA_IMAGE =
 const JUNGLE_VILLA_POOL_IMAGE =
   'https://images.unsplash.com/photo-1675657144236-37e527572cae?auto=format&fit=crop&w=1400&q=80';
 
+const LEGACY_BREAKFAST_AMENITY = 'Complimentary Organic Ceylon Breakfast';
+const UPDATED_BED_TEA_AMENITY = 'Complimentary Morning Ceylon Bed Tea';
+const LEGACY_LION_ROCK_BREAKFAST_SENTENCE =
+  'Includes daily organic Sri Lankan breakfast served on your timber veranda.';
+const UPDATED_LION_ROCK_BED_TEA_SENTENCE =
+  'Wake up to complimentary single-estate Ceylon bed tea served on your private timber veranda.';
+
 const LEGACY_UPCOMING_DESCRIPTIONS: Record<string, string> = {
   'kandalama-mist-treehouse':
     'Designed for couples seeking pure seclusion, Kandalama Mist Treehouse rises gracefully among century-old kumbuk and ebony trees. Floor-to-ceiling woven rattan screens open completely onto a wraparound stargazing deck with a hand-carved copper soaking tub. Engineered with passive cross-ventilation, rainwater harvesting, and zero-plastic eco-luxury details throughout.',
@@ -34,7 +41,7 @@ const SEED_CABANAS: ICabana[] = [
     slug: 'lion-rock-canopy-cabana',
     tagline: 'Private plunge pool & unobstructed morning views of Sigiriya Rock',
     description:
-      'Handcrafted from sustainably reclaimed Burma teak and breathable natural stone, Lion Rock Canopy Cabana floats above a serene wilderness buffer just minutes from the ancient Sigiriya fortress. Wake to peacocks calling across the misty canopy, cool off in your private granite plunge pool, and unwind under an open-air monsoon rain shower framed by native frangipani trees. Includes daily organic Sri Lankan breakfast served on your timber veranda.',
+      'Handcrafted from sustainably reclaimed Burma teak and breathable natural stone, Lion Rock Canopy Cabana floats above a serene wilderness buffer just minutes from the ancient Sigiriya fortress. Wake to peacocks calling across the misty canopy, cool off in your private granite plunge pool, and unwind under an open-air monsoon rain shower framed by native frangipani trees. Wake up to complimentary single-estate Ceylon bed tea served on your private timber veranda.',
     priceUSD: 240,
     priceLKR: 72000,
     maxGuests: 3,
@@ -44,7 +51,7 @@ const SEED_CABANAS: ICabana[] = [
       'King Four-Poster Organic Linen Bed',
       'Outdoor Monsoon Rain Shower',
       'Solar-Powered Whisper A/C',
-      'Complimentary Organic Ceylon Breakfast',
+      UPDATED_BED_TEA_AMENITY,
       'High-Speed Starlink Wi-Fi',
       'Artisanal Ceylon Tea & Espresso Bar',
       'Private Yoga & Meditation Veranda',
@@ -71,7 +78,7 @@ const SEED_CABANAS: ICabana[] = [
       'King Canopy Bed with Organic Cotton',
       '360° Retractable Rattan Screens',
       'Solar-Powered Whisper A/C',
-      'Complimentary Organic Ceylon Breakfast',
+      UPDATED_BED_TEA_AMENITY,
       'Private Telescope for Stargazing',
       'Curated Botanical Bath Rituals',
       'Complimentary Bicycles for Village Trails',
@@ -99,7 +106,7 @@ const SEED_CABANAS: ICabana[] = [
       'Private Outdoor Dining Pavilion',
       'Garden Rain Shower & Deep Stone Bath',
       'Solar-Powered Whisper A/C',
-      'Complimentary Organic Ceylon Breakfast',
+      UPDATED_BED_TEA_AMENITY,
       'Dedicated Personal Butler Service',
       'High-Speed Starlink Wi-Fi',
     ],
@@ -311,6 +318,19 @@ export const seedDatabase = async (): Promise<void> => {
         existing.description === LEGACY_UPCOMING_DESCRIPTIONS[cabanaData.slug]
       ) {
         existing.description = cabanaData.description;
+        updated = true;
+      }
+      if (existing.description.includes(LEGACY_LION_ROCK_BREAKFAST_SENTENCE)) {
+        existing.description = existing.description.replace(
+          LEGACY_LION_ROCK_BREAKFAST_SENTENCE,
+          UPDATED_LION_ROCK_BED_TEA_SENTENCE
+        );
+        updated = true;
+      }
+      if (existing.amenities.includes(LEGACY_BREAKFAST_AMENITY)) {
+        existing.amenities = existing.amenities.map((item) =>
+          item === LEGACY_BREAKFAST_AMENITY ? UPDATED_BED_TEA_AMENITY : item
+        );
         updated = true;
       }
 
