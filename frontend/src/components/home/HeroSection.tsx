@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
-  Calendar,
   ChevronDown,
   Leaf,
   MapPin,
@@ -13,6 +12,11 @@ import {
 import { DEFAULT_HERO_IMAGE, useSettings } from '@/context/SettingsContext';
 import { useCurrency } from '@/context/CurrencyContext';
 import { resolveMediaUrl } from '@/api/client';
+import { LuxuryDatePicker } from '@/components/LuxuryDatePicker';
+import {
+  LuxurySelect,
+  type LuxurySelectOption,
+} from '@/components/LuxurySelect';
 import { calculateNights, formatInputDate } from '@/utils/resortHelpers';
 import type { Cabana } from '@/types';
 
@@ -31,6 +35,13 @@ interface HeroSectionProps {
 const FALLBACK_HERO = DEFAULT_HERO_IMAGE;
 const FALLBACK_NIGHTLY_USD = 240;
 
+const GUEST_OPTIONS: readonly LuxurySelectOption<number>[] = [
+  { value: 1, label: '1 Guest' },
+  { value: 2, label: '2 Guests' },
+  { value: 3, label: '3 Guests' },
+  { value: 4, label: '4 Guests' },
+];
+
 export function HeroSection({
   cabanas = [],
   initialSearch,
@@ -43,6 +54,9 @@ export function HeroSection({
   const [checkIn, setCheckIn] = useState(initialSearch.checkIn);
   const [checkOut, setCheckOut] = useState(initialSearch.checkOut);
   const [guests, setGuests] = useState(initialSearch.guests);
+  const [openPicker, setOpenPicker] = useState<'checkIn' | 'checkOut' | null>(
+    null
+  );
   const [bgFailed, setBgFailed] = useState(false);
 
   useEffect(() => {
@@ -105,22 +119,35 @@ export function HeroSection({
 
   const handleCheckInChange = (nextCheckIn: string) => {
     setCheckIn(nextCheckIn);
-    if (nextCheckIn && (!checkOut || checkOut <= nextCheckIn)) {
-      const nextDay = new Date(`${nextCheckIn}T00:00:00`);
-      nextDay.setDate(nextDay.getDate() + 2);
-      setCheckOut(formatInputDate(nextDay));
+    if (nextCheckIn && checkOut && checkOut <= nextCheckIn) {
+      setCheckOut('');
     }
+    setOpenPicker('checkOut');
+  };
+
+  const handleCheckOutChange = (nextCheckOut: string) => {
+    setCheckOut(nextCheckOut);
+    setOpenPicker(null);
   };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (!checkIn) {
+      setOpenPicker('checkIn');
+      return;
+    }
+    if (!checkOut || checkOut <= checkIn) {
+      setOpenPicker('checkOut');
+      return;
+    }
+    setOpenPicker(null);
     onCheckAvailability({ checkIn, checkOut, guests });
   };
 
   return (
     <section
       id="home"
-      className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-forest-950 pt-28 pb-12 text-cream sm:pt-32 sm:pb-16"
+      className="relative flex min-h-screen flex-col justify-between bg-forest-950 pt-28 pb-12 text-cream sm:pt-32 sm:pb-16"
     >
       {/* Hidden preloader image to detect broken hero URLs gracefully */}
       <img
@@ -132,11 +159,13 @@ export function HeroSection({
       />
 
       {/* Scenic Background Layer */}
-      <div
-        className="absolute inset-0 scale-105 bg-cover bg-center opacity-80 transition-opacity duration-700"
-        style={{ backgroundImage: `url("${heroImageUrl}")` }}
-      />
-      <div className="absolute inset-0 bg-gradient-to-b from-forest-950/65 via-forest-950/25 to-forest-950/75" />
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div
+          className="absolute inset-0 scale-105 bg-cover bg-center opacity-80 transition-opacity duration-700"
+          style={{ backgroundImage: `url("${heroImageUrl}")` }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-forest-950/65 via-forest-950/25 to-forest-950/75" />
+      </div>
 
       {/* Main Hero Copy */}
       <div className="container-luxury relative z-10 my-auto flex flex-col items-center text-center">
@@ -195,55 +224,58 @@ export function HeroSection({
         >
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-stretch">
             {/* Check-in */}
-            <label className="flex flex-col rounded-2xl bg-white px-4 py-3 ring-1 ring-forest/10 transition-all focus-within:ring-2 focus-within:ring-terracotta lg:col-span-3">
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-charcoal-muted">
-                <Calendar className="h-3.5 w-3.5 text-terracotta" />
-                Check-in
-              </span>
-              <input
-                type="date"
-                min={todayStr}
-                value={checkIn}
-                onChange={(e) => handleCheckInChange(e.target.value)}
-                required
-                className="mt-1 bg-transparent text-sm font-semibold text-forest focus:outline-none"
-              />
-            </label>
+            <LuxuryDatePicker
+              id="hero-check-in"
+              label="Check-in"
+              placeholder="Select check-in"
+              value={checkIn}
+              onChange={handleCheckInChange}
+              minDate={todayStr}
+              rangeStart={checkIn}
+              rangeEnd={checkOut}
+              mode="checkIn"
+              variant="hero"
+              isOpen={openPicker === 'checkIn'}
+              onOpenChange={(open) =>
+                setOpenPicker((prev) =>
+                  open ? 'checkIn' : prev === 'checkIn' ? null : prev
+                )
+              }
+              className="lg:col-span-3"
+            />
 
             {/* Check-out */}
-            <label className="flex flex-col rounded-2xl bg-white px-4 py-3 ring-1 ring-forest/10 transition-all focus-within:ring-2 focus-within:ring-terracotta lg:col-span-3">
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-charcoal-muted">
-                <Calendar className="h-3.5 w-3.5 text-terracotta" />
-                Check-out
-              </span>
-              <input
-                type="date"
-                min={checkIn || todayStr}
-                value={checkOut}
-                onChange={(e) => setCheckOut(e.target.value)}
-                required
-                className="mt-1 bg-transparent text-sm font-semibold text-forest focus:outline-none"
-              />
-            </label>
+            <LuxuryDatePicker
+              id="hero-check-out"
+              label="Check-out"
+              placeholder="Select check-out"
+              value={checkOut}
+              onChange={handleCheckOutChange}
+              minDate={checkIn || todayStr}
+              rangeStart={checkIn}
+              rangeEnd={checkOut}
+              mode="checkOut"
+              variant="hero"
+              isOpen={openPicker === 'checkOut'}
+              onOpenChange={(open) =>
+                setOpenPicker((prev) =>
+                  open ? 'checkOut' : prev === 'checkOut' ? null : prev
+                )
+              }
+              className="lg:col-span-3"
+            />
 
             {/* Guests */}
-            <label className="flex flex-col rounded-2xl bg-white px-4 py-3 ring-1 ring-forest/10 transition-all focus-within:ring-2 focus-within:ring-terracotta lg:col-span-2">
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-charcoal-muted">
-                <Users className="h-3.5 w-3.5 text-terracotta" />
-                Guests
-              </span>
-              <select
-                value={guests}
-                onChange={(e) => setGuests(Number(e.target.value))}
-                className="mt-1 bg-transparent text-sm font-semibold text-forest focus:outline-none"
-              >
-                {[1, 2, 3, 4].map((count) => (
-                  <option key={count} value={count}>
-                    {count} {count === 1 ? 'Guest' : 'Guests'}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <LuxurySelect
+              id="hero-guests"
+              label="Guests"
+              icon={Users}
+              variant="hero"
+              value={guests}
+              options={GUEST_OPTIONS}
+              onChange={setGuests}
+              className="lg:col-span-2"
+            />
 
             {/* CTA */}
             <div className="lg:col-span-4">

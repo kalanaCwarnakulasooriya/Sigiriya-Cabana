@@ -10,6 +10,7 @@ import {
   Loader2,
   MessageCircle,
   Mountain,
+  RotateCcw,
   Sparkles,
   Users,
   UtensilsCrossed,
@@ -26,9 +27,11 @@ import { useBookingModal } from '@/context/BookingModalContext';
 import { useCurrency } from '@/context/CurrencyContext';
 import { useSettings } from '@/context/SettingsContext';
 import {
-  AvailabilityCalendar,
+  LuxuryDatePicker,
+  formatReadableDate,
   rangeHasBlockedNight,
-} from '@/components/AvailabilityCalendar';
+} from '@/components/LuxuryDatePicker';
+import { LuxurySelect } from '@/components/LuxurySelect';
 import { CurrencySwitcher } from '@/components/common/CurrencySwitcher';
 import { SmartImage } from '@/components/common/SmartImage';
 import {
@@ -89,6 +92,9 @@ export function BookingModal() {
   const [isLoadingDates, setIsLoadingDates] = useState(false);
   const [checkIn, setCheckIn] = useState<string>('');
   const [checkOut, setCheckOut] = useState<string>('');
+  const [openPicker, setOpenPicker] = useState<'checkIn' | 'checkOut' | null>(
+    null
+  );
 
   // Guest details & add-ons
   const [adults, setAdults] = useState<number>(2);
@@ -117,12 +123,16 @@ export function BookingModal() {
 
   // Load Available cabanas & apply prefill each time modal opens
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setOpenPicker(null);
+      return;
+    }
 
     let cancelled = false;
     setConfirmedBooking(null);
     setFormError(null);
     setCopiedRef(false);
+    setOpenPicker(null);
 
     setCheckIn(prefill.checkIn || '');
     setCheckOut(prefill.checkOut || '');
@@ -221,6 +231,35 @@ export function BookingModal() {
     }
   }, [selectedCabana, adults, children]);
 
+  const adultOptions = useMemo(
+    () =>
+      Array.from(
+        { length: selectedCabana?.maxGuests ?? 3 },
+        (_, i) => i + 1
+      ).map((n) => ({
+        value: n,
+        label: `${n} ${n === 1 ? 'Adult' : 'Adults'}`,
+      })),
+    [selectedCabana?.maxGuests]
+  );
+
+  const childOptions = useMemo(
+    () =>
+      Array.from(
+        {
+          length: Math.max(
+            1,
+            (selectedCabana?.maxGuests ?? 3) - adults + 1
+          ),
+        },
+        (_, i) => i
+      ).map((n) => ({
+        value: n,
+        label: `${n} ${n === 1 ? 'Child' : 'Children'}`,
+      })),
+    [selectedCabana?.maxGuests, adults]
+  );
+
   const nights = calculateNights(checkIn, checkOut);
 
   const hasOverlap = useMemo(
@@ -254,6 +293,25 @@ export function BookingModal() {
     setSelectedAddOnIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
+  };
+
+  const handleModalCheckInChange = (nextCheckIn: string) => {
+    setCheckIn(nextCheckIn);
+    setFormError(null);
+    if (
+      checkOut &&
+      (checkOut <= nextCheckIn ||
+        rangeHasBlockedNight(nextCheckIn, checkOut, blockedDates))
+    ) {
+      setCheckOut('');
+    }
+    setOpenPicker('checkOut');
+  };
+
+  const handleModalCheckOutChange = (nextCheckOut: string) => {
+    setCheckOut(nextCheckOut);
+    setFormError(null);
+    setOpenPicker(null);
   };
 
   const validateDatesAndCabana = (): string | null => {
@@ -539,7 +597,8 @@ export function BookingModal() {
                           Dates ({nights} {nights === 1 ? 'night' : 'nights'})
                         </span>
                         <p className="font-semibold text-forest">
-                          {checkIn} → {checkOut}
+                          {formatReadableDate(checkIn)} →{' '}
+                          {formatReadableDate(checkOut)}
                         </p>
                       </div>
                       <div>
@@ -762,29 +821,128 @@ export function BookingModal() {
 
                     {/* 2. Live Availability Date Picker */}
                     <div>
-                      <div className="mb-2.5 flex items-center justify-between">
-                        <label className="text-xs font-semibold uppercase tracking-[0.18em] text-forest">
+                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold uppercase tracking-[0.18em] text-forest">
                           2. Choose Check-in & Check-out Dates
-                        </label>
-                        {blockedDates.length > 0 && (
-                          <span className="text-[11px] text-charcoal-muted">
-                            {blockedDates.length} night
-                            {blockedDates.length === 1 ? '' : 's'} reserved
-                          </span>
-                        )}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {isLoadingDates && (
+                            <span className="inline-flex items-center gap-1.5 text-[11px] text-charcoal-muted">
+                              <Loader2 className="h-3 w-3 animate-spin text-terracotta" />
+                              Syncing calendar...
+                            </span>
+                          )}
+                          {!isLoadingDates && blockedDates.length > 0 && (
+                            <span className="text-[11px] text-charcoal-muted">
+                              {blockedDates.length} night
+                              {blockedDates.length === 1 ? '' : 's'} reserved
+                            </span>
+                          )}
+                        </div>
                       </div>
 
-                      <AvailabilityCalendar
-                        checkIn={checkIn}
-                        checkOut={checkOut}
-                        blockedDates={blockedDates}
-                        isLoading={isLoadingDates}
-                        onChange={({ checkIn: nextIn, checkOut: nextOut }) => {
-                          setCheckIn(nextIn);
-                          setCheckOut(nextOut);
-                          setFormError(null);
-                        }}
-                      />
+                      <div className="rounded-2xl border border-forest/12 bg-white p-4 shadow-luxury-sm">
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <LuxuryDatePicker
+                            id="booking-check-in"
+                            label="Check-in"
+                            placeholder="Select check-in"
+                            value={checkIn}
+                            onChange={handleModalCheckInChange}
+                            minDate={todayStr}
+                            disabledDates={blockedDates}
+                            rangeStart={checkIn}
+                            rangeEnd={checkOut}
+                            mode="checkIn"
+                            variant="modal"
+                            isLoadingDates={isLoadingDates}
+                            error={isPastCheckIn || hasOverlap}
+                            showLegend
+                            isOpen={openPicker === 'checkIn'}
+                            onOpenChange={(open) =>
+                              setOpenPicker((prev) =>
+                                open
+                                  ? 'checkIn'
+                                  : prev === 'checkIn'
+                                    ? null
+                                    : prev
+                              )
+                            }
+                          />
+
+                          <LuxuryDatePicker
+                            id="booking-check-out"
+                            label="Check-out"
+                            placeholder="Select check-out"
+                            value={checkOut}
+                            onChange={handleModalCheckOutChange}
+                            minDate={checkIn || todayStr}
+                            disabledDates={blockedDates}
+                            rangeStart={checkIn}
+                            rangeEnd={checkOut}
+                            mode="checkOut"
+                            variant="modal"
+                            isLoadingDates={isLoadingDates}
+                            error={hasOverlap}
+                            showLegend
+                            isOpen={openPicker === 'checkOut'}
+                            onOpenChange={(open) =>
+                              setOpenPicker((prev) =>
+                                open
+                                  ? 'checkOut'
+                                  : prev === 'checkOut'
+                                    ? null
+                                    : prev
+                              )
+                            }
+                          />
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-forest/10 pt-3 text-xs">
+                          {nights > 0 ? (
+                            <span className="inline-flex items-center gap-2 font-medium text-forest">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-white ${
+                                  hasOverlap || isPastCheckIn
+                                    ? 'bg-rose-600'
+                                    : 'bg-forest'
+                                }`}
+                              >
+                                {nights} {nights === 1 ? 'night' : 'nights'}
+                              </span>
+                              <span className="text-charcoal-muted">
+                                {isLoadingDates
+                                  ? 'Checking live availability...'
+                                  : hasOverlap || isPastCheckIn
+                                    ? 'Dates unavailable for this cabana'
+                                    : 'Live availability verified'}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-charcoal-muted">
+                              {checkIn
+                                ? 'Now choose your Check-out date on the calendar.'
+                                : 'Click Check-in to open the live availability calendar.'}
+                            </span>
+                          )}
+
+                          {(checkIn || checkOut) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCheckIn('');
+                                setCheckOut('');
+                                setFormError(null);
+                                setOpenPicker(null);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-terracotta-700 transition-colors hover:bg-terracotta-50"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              Clear dates
+                            </button>
+                          )}
+                        </div>
+                      </div>
 
                       {(hasOverlap || isPastCheckIn) && (
                         <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
@@ -858,56 +1016,25 @@ export function BookingModal() {
                       <div className="mt-4 space-y-3.5">
                         {/* Adults & Children */}
                         <div className="grid grid-cols-2 gap-3">
-                          <label className="block">
-                            <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                              Adults
-                            </span>
-                            <select
-                              value={adults}
-                              onChange={(e) =>
-                                setAdults(Number(e.target.value))
-                              }
-                              className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3 py-2 text-sm font-medium text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-                            >
-                              {Array.from(
-                                { length: selectedCabana?.maxGuests ?? 3 },
-                                (_, i) => i + 1
-                              ).map((n) => (
-                                <option key={n} value={n}>
-                                  {n} {n === 1 ? 'Adult' : 'Adults'}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
+                          <LuxurySelect
+                            id="booking-adults"
+                            label="Adults"
+                            labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
+                            variant="field"
+                            value={adults}
+                            options={adultOptions}
+                            onChange={setAdults}
+                          />
 
-                          <label className="block">
-                            <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                              Children
-                            </span>
-                            <select
-                              value={children}
-                              onChange={(e) =>
-                                setChildren(Number(e.target.value))
-                              }
-                              className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3 py-2 text-sm font-medium text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-                            >
-                              {Array.from(
-                                {
-                                  length: Math.max(
-                                    1,
-                                    (selectedCabana?.maxGuests ?? 3) -
-                                      adults +
-                                      1
-                                  ),
-                                },
-                                (_, i) => i
-                              ).map((n) => (
-                                <option key={n} value={n}>
-                                  {n} {n === 1 ? 'Child' : 'Children'}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
+                          <LuxurySelect
+                            id="booking-children"
+                            label="Children"
+                            labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
+                            variant="field"
+                            value={children}
+                            options={childOptions}
+                            onChange={setChildren}
+                          />
                         </div>
 
                         <label className="block">

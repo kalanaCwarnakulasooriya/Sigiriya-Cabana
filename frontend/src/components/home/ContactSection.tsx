@@ -12,7 +12,34 @@ import {
   Send,
 } from 'lucide-react';
 import { useSettings } from '@/context/SettingsContext';
+import {
+  LuxurySelect,
+  type LuxurySelectOption,
+} from '@/components/LuxurySelect';
 import { buildWhatsAppUrl } from '@/utils/resortHelpers';
+
+const INQUIRY_TOPIC_OPTIONS: readonly LuxurySelectOption<string>[] = [
+  {
+    value: 'Cabana Availability & Rates',
+    label: 'Cabana Availability & Rates',
+  },
+  {
+    value: 'Coming Soon Waitlist (Cabanas 2 & 3)',
+    label: 'Coming Soon Waitlist (Cabanas 2 & 3)',
+  },
+  {
+    value: 'Private Airport Transfer (Colombo BIA)',
+    label: 'Private Airport Transfer (Colombo BIA)',
+  },
+  {
+    value: 'Safari & Sigiriya Excursion Planning',
+    label: 'Safari & Sigiriya Excursion Planning',
+  },
+  {
+    value: 'Honeymoon / Celebration Setup',
+    label: 'Honeymoon / Celebration Setup',
+  },
+];
 
 export function ContactSection() {
   const { settings } = useSettings();
@@ -218,22 +245,14 @@ export function ContactSection() {
                 />
               </label>
 
-              <label className="block">
-                <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
-                  Inquiry Topic
-                </span>
-                <select
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-                >
-                  <option>Cabana Availability & Rates</option>
-                  <option>Coming Soon Waitlist (Cabanas 2 & 3)</option>
-                  <option>Private Airport Transfer (Colombo BIA)</option>
-                  <option>Safari & Sigiriya Excursion Planning</option>
-                  <option>Honeymoon / Celebration Setup</option>
-                </select>
-              </label>
+              <LuxurySelect
+                id="contact-inquiry-topic"
+                label="Inquiry Topic"
+                variant="field"
+                value={topic}
+                options={INQUIRY_TOPIC_OPTIONS}
+                onChange={setTopic}
+              />
 
               <label className="block">
                 <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
