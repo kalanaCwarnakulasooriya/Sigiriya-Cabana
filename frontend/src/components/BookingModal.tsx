@@ -7,8 +7,10 @@ import {
   Car,
   Check,
   CheckCircle2,
+  Clock,
   Coffee,
   Copy,
+  Info,
   Loader2,
   MessageCircle,
   Mountain,
@@ -35,7 +37,10 @@ import {
   formatReadableDate,
   rangeHasBlockedNight,
 } from '@/components/LuxuryDatePicker';
-import { LuxurySelect } from '@/components/LuxurySelect';
+import {
+  LuxurySelect,
+  type LuxurySelectOption,
+} from '@/components/LuxurySelect';
 import { CurrencySwitcher } from '@/components/common/CurrencySwitcher';
 import { SmartImage } from '@/components/common/SmartImage';
 import {
@@ -52,6 +57,51 @@ import type {
 } from '@/types';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const DEFAULT_CHECK_IN_TIME = '2:00 PM (Standard Check-in)';
+const DEFAULT_CHECK_OUT_TIME = '11:00 AM (Standard Check-out)';
+
+const CHECK_IN_TIME_OPTIONS: readonly LuxurySelectOption<string>[] = [
+  {
+    value: 'Before 11:00 AM (Guaranteed Early Check-in — Extra Fee May Apply)',
+    label: 'Before 11:00 AM (Guaranteed Early Check-in — Extra Fee May Apply)',
+  },
+  {
+    value: '11:00 AM – 1:00 PM (Early Request — Subject to Availability)',
+    label: '11:00 AM – 1:00 PM (Early Request — Subject to Availability)',
+  },
+  {
+    value: DEFAULT_CHECK_IN_TIME,
+    label: DEFAULT_CHECK_IN_TIME,
+  },
+  {
+    value: '3:00 PM – 6:00 PM',
+    label: '3:00 PM – 6:00 PM',
+  },
+  {
+    value: 'After 6:00 PM (Evening Arrival)',
+    label: 'After 6:00 PM (Evening Arrival)',
+  },
+];
+
+const CHECK_OUT_TIME_OPTIONS: readonly LuxurySelectOption<string>[] = [
+  {
+    value: '9:00 AM – 10:00 AM (Morning Departure)',
+    label: '9:00 AM – 10:00 AM (Morning Departure)',
+  },
+  {
+    value: DEFAULT_CHECK_OUT_TIME,
+    label: DEFAULT_CHECK_OUT_TIME,
+  },
+  {
+    value: '12:00 PM – 2:00 PM (Late Request — Subject to Availability)',
+    label: '12:00 PM – 2:00 PM (Late Request — Subject to Availability)',
+  },
+  {
+    value: 'After 2:00 PM (Guaranteed Late Check-out — Extra Fee May Apply)',
+    label: 'After 2:00 PM (Guaranteed Late Check-out — Extra Fee May Apply)',
+  },
+];
 
 const FALLBACK_CABANA_PHOTO =
   'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80';
@@ -91,11 +141,15 @@ export function BookingModal() {
   const [bookableAddOns, setBookableAddOns] = useState<Experience[]>([]);
   const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>([]);
 
-  // Availability dates
+  // Availability dates & times
   const [blockedDates, setBlockedDates] = useState<string[]>([]);
   const [isLoadingDates, setIsLoadingDates] = useState(false);
   const [checkIn, setCheckIn] = useState<string>('');
   const [checkOut, setCheckOut] = useState<string>('');
+  const [checkInTime, setCheckInTime] = useState<string>(DEFAULT_CHECK_IN_TIME);
+  const [checkOutTime, setCheckOutTime] = useState<string>(
+    DEFAULT_CHECK_OUT_TIME
+  );
   const [openPicker, setOpenPicker] = useState<'checkIn' | 'checkOut' | null>(
     null
   );
@@ -139,6 +193,8 @@ export function BookingModal() {
 
     setCheckIn(prefill.checkIn || '');
     setCheckOut(prefill.checkOut || '');
+    setCheckInTime(DEFAULT_CHECK_IN_TIME);
+    setCheckOutTime(DEFAULT_CHECK_OUT_TIME);
     setAdults(prefill.guests && prefill.guests >= 1 ? prefill.guests : 2);
     setChildren(0);
 
@@ -279,6 +335,12 @@ export function BookingModal() {
   );
 
   const isPastCheckIn = Boolean(checkIn && checkIn < todayStr);
+  const isEarlyCheckInSelected = checkInTime.includes('Early');
+  const isLateCheckOutSelected = checkOutTime.includes('Late');
+  const hasFlexibleTimeRequest =
+    isEarlyCheckInSelected || isLateCheckOutSelected;
+  const hasGuaranteedTimeFee =
+    checkInTime.includes('Guaranteed') || checkOutTime.includes('Guaranteed');
 
   const selectedAddOns: BookingAddOn[] = useMemo(() => {
     return bookableAddOns
@@ -387,6 +449,8 @@ export function BookingModal() {
         guestPhone: guestPhone.trim(),
         checkIn,
         checkOut,
+        checkInTime,
+        checkOutTime,
         adults,
         children,
         addOns: selectedAddOns,
@@ -427,7 +491,9 @@ export function BookingModal() {
       '',
       `*Cabana:* ${selectedCabana.name}`,
       `*Check-in:* ${checkIn}`,
+      `*Expected Check-in Time:* ${checkInTime}`,
       `*Check-out:* ${checkOut}`,
+      `*Expected Check-out Time:* ${checkOutTime}`,
       `*Duration:* ${nights} ${nights === 1 ? 'Night' : 'Nights'}`,
       `*Guests:* ${guestSummary}`,
     ];
@@ -611,6 +677,12 @@ export function BookingModal() {
                         <p className="font-semibold text-forest">
                           {formatReadableDate(checkIn)} →{' '}
                           {formatReadableDate(checkOut)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-charcoal-muted">
+                          In: {confirmedBooking.checkInTime || checkInTime}
+                        </p>
+                        <p className="text-[11px] text-charcoal-muted">
+                          Out: {confirmedBooking.checkOutTime || checkOutTime}
                         </p>
                       </div>
                       <div>
@@ -924,6 +996,48 @@ export function BookingModal() {
                           }
                         />
                       </div>
+
+                      <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+                        <LuxurySelect
+                          id="booking-check-in-time"
+                          label="Expected Check-in Time"
+                          labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
+                          icon={Clock}
+                          variant="field"
+                          value={checkInTime}
+                          options={CHECK_IN_TIME_OPTIONS}
+                          onChange={setCheckInTime}
+                        />
+
+                        <LuxurySelect
+                          id="booking-check-out-time"
+                          label="Expected Check-out Time"
+                          labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
+                          icon={Clock}
+                          variant="field"
+                          value={checkOutTime}
+                          options={CHECK_OUT_TIME_OPTIONS}
+                          onChange={setCheckOutTime}
+                        />
+                      </div>
+
+                      <p className="mt-3 text-[11px] leading-relaxed text-charcoal-muted">
+                        Standard Check-in: 2:00 PM &bull; Check-out: 11:00 AM.
+                        Early check-in &amp; late check-out are complimentary
+                        subject to availability, or can be guaranteed in
+                        advance.
+                      </p>
+
+                      {hasFlexibleTimeRequest && (
+                        <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-[#C88A55]/35 bg-[#C88A55]/10 px-3.5 py-2.5 text-xs font-medium text-[#74472B]">
+                          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B0703E]" />
+                          <span>
+                            {hasGuaranteedTimeFee
+                              ? 'Our host will confirm availability and any half-day guarantee rate via WhatsApp or email before finalizing.'
+                              : 'Our host will confirm complimentary availability (or an optional half-day guarantee) via WhatsApp or email.'}
+                          </span>
+                        </div>
+                      )}
 
                       {(hasOverlap || isPastCheckIn) && (
                         <div className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">

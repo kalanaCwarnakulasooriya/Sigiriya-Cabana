@@ -84,9 +84,14 @@ export function LuxurySelect<T extends string | number = string>({
     const margin = 12;
     const gap = 8;
 
-    const minMenuWidth = variant === 'hero' ? Math.max(rect.width, 190) : rect.width;
+    const hasLongOption = options.some((opt) => opt.label.length > 26);
+    const minMenuWidth = hasLongOption
+      ? Math.max(rect.width, 300)
+      : variant === 'hero'
+        ? Math.max(rect.width, 190)
+        : rect.width;
     const width = Math.min(minMenuWidth, viewportWidth - margin * 2);
-    const estimatedHeight = Math.min(options.length * 44 + 16, 300);
+    const estimatedHeight = Math.min(options.length * 48 + 16, 320);
     const measuredHeight = menuRef.current?.offsetHeight || estimatedHeight;
 
     let left = rect.left;

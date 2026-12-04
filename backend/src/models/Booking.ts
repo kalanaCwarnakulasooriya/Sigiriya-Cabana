@@ -6,6 +6,9 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 export const CURRENCIES = ['USD', 'LKR'] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
+export const DEFAULT_CHECK_IN_TIME = '2:00 PM (Standard Check-in)';
+export const DEFAULT_CHECK_OUT_TIME = '11:00 AM (Standard Check-out)';
+
 export interface IBookingAddOn {
   name: string;
   priceUSD: number;
@@ -20,6 +23,8 @@ export interface IBooking {
   guestPhone: string;
   checkIn: Date;
   checkOut: Date;
+  checkInTime: string;
+  checkOutTime: string;
   adults: number;
   children: number;
   addOns: IBookingAddOn[];
@@ -113,6 +118,18 @@ const bookingSchema = new Schema<IBookingDocument>(
         },
         message: 'Check-out date must be after check-in date',
       },
+    },
+    checkInTime: {
+      type: String,
+      trim: true,
+      default: DEFAULT_CHECK_IN_TIME,
+      maxlength: [140, 'Check-in time cannot exceed 140 characters'],
+    },
+    checkOutTime: {
+      type: String,
+      trim: true,
+      default: DEFAULT_CHECK_OUT_TIME,
+      maxlength: [140, 'Check-out time cannot exceed 140 characters'],
     },
     adults: {
       type: Number,

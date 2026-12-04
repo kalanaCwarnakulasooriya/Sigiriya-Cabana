@@ -58,6 +58,8 @@ export interface Booking {
   guestPhone: string;
   checkIn: string;
   checkOut: string;
+  checkInTime?: string;
+  checkOutTime?: string;
   adults: number;
   children: number;
   addOns: BookingAddOn[];

@@ -5,6 +5,7 @@ import {
   CalendarOff,
   Check,
   CheckCircle2,
+  Clock,
   Loader2,
   Lock,
   RefreshCw,
@@ -655,12 +656,44 @@ export function AdminBookingsPage() {
                           {checkIn} → {checkOut} ({nights}N)
                         </p>
                         {!booking.isManualBlock && (
-                          <p className="mt-0.5 text-xs text-charcoal-muted">
-                            {booking.adults} Adults
-                            {booking.children > 0
-                              ? `, ${booking.children} Children`
-                              : ''}
-                          </p>
+                          <>
+                            <p className="mt-0.5 text-xs text-charcoal-muted">
+                              {booking.adults} Adults
+                              {booking.children > 0
+                                ? `, ${booking.children} Children`
+                                : ''}
+                            </p>
+                            <div className="mt-1.5 space-y-1 text-[11px]">
+                              <div className="flex items-start gap-1.5 text-charcoal-muted">
+                                <Clock className="mt-0.5 h-3 w-3 shrink-0 text-terracotta" />
+                                <span
+                                  className={
+                                    booking.checkInTime?.includes('Early')
+                                      ? 'font-semibold text-terracotta-700'
+                                      : ''
+                                  }
+                                >
+                                  In:{' '}
+                                  {booking.checkInTime ||
+                                    '2:00 PM (Standard Check-in)'}
+                                </span>
+                              </div>
+                              <div className="flex items-start gap-1.5 text-charcoal-muted">
+                                <Clock className="mt-0.5 h-3 w-3 shrink-0 text-forest/60" />
+                                <span
+                                  className={
+                                    booking.checkOutTime?.includes('Late')
+                                      ? 'font-semibold text-terracotta-700'
+                                      : ''
+                                  }
+                                >
+                                  Out:{' '}
+                                  {booking.checkOutTime ||
+                                    '11:00 AM (Standard Check-out)'}
+                                </span>
+                              </div>
+                            </div>
+                          </>
                         )}
                       </td>
 

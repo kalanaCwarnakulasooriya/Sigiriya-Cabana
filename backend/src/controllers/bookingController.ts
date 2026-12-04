@@ -7,6 +7,8 @@ import {
   CURRENCIES,
   Cabana,
   Currency,
+  DEFAULT_CHECK_IN_TIME,
+  DEFAULT_CHECK_OUT_TIME,
   DEFAULT_SETTINGS,
   Settings,
 } from '../models';
@@ -83,6 +85,8 @@ export const createBooking = asyncHandler(
       guestPhone,
       checkIn: rawCheckIn,
       checkOut: rawCheckOut,
+      checkInTime: rawCheckInTime,
+      checkOutTime: rawCheckOutTime,
       adults: rawAdults,
       children: rawChildren,
       addOns: rawAddOns,
@@ -197,6 +201,15 @@ export const createBooking = asyncHandler(
       addOns,
     });
 
+    const checkInTime =
+      typeof rawCheckInTime === 'string' && rawCheckInTime.trim()
+        ? rawCheckInTime.trim().slice(0, 140)
+        : DEFAULT_CHECK_IN_TIME;
+    const checkOutTime =
+      typeof rawCheckOutTime === 'string' && rawCheckOutTime.trim()
+        ? rawCheckOutTime.trim().slice(0, 140)
+        : DEFAULT_CHECK_OUT_TIME;
+
     const booking = await Booking.create({
       cabanaId: cabana._id,
       guestName: guestName.trim(),
@@ -204,6 +217,8 @@ export const createBooking = asyncHandler(
       guestPhone: guestPhone.trim(),
       checkIn,
       checkOut,
+      checkInTime,
+      checkOutTime,
       adults,
       children,
       addOns,

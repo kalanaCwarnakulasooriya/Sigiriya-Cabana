@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -12,7 +12,12 @@ import {
 import { DEFAULT_HERO_IMAGE, useSettings } from '@/context/SettingsContext';
 import { useCurrency } from '@/context/CurrencyContext';
 import { resolveMediaUrl } from '@/api/client';
-import { LuxuryDatePicker } from '@/components/LuxuryDatePicker';
+import { fetchUnavailableDates } from '@/api/endpoints';
+import {
+  LuxuryDatePicker,
+  findEarliestAvailableRange,
+  rangeHasBlockedNight,
+} from '@/components/LuxuryDatePicker';
 import {
   LuxurySelect,
   type LuxurySelectOption,
@@ -50,14 +55,68 @@ export function HeroSection({
   const { settings } = useSettings();
   const { currency, usdToLkrRate, formatPrice } = useCurrency();
 
-  const todayStr = formatInputDate(new Date());
+  const today = useMemo(() => new Date(), []);
+  const todayStr = useMemo(() => formatInputDate(today), [today]);
+  const tomorrowStr = useMemo(() => {
+    const next = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() + 1
+    );
+    return formatInputDate(next);
+  }, [today]);
+
   const [checkIn, setCheckIn] = useState(initialSearch.checkIn);
   const [checkOut, setCheckOut] = useState(initialSearch.checkOut);
   const [guests, setGuests] = useState(initialSearch.guests);
   const [openPicker, setOpenPicker] = useState<'checkIn' | 'checkOut' | null>(
     null
   );
+  const [blockedDates, setBlockedDates] = useState<string[]>([]);
+  const [isLoadingDates, setIsLoadingDates] = useState(false);
+  const hasUserEditedDatesRef = useRef(false);
   const [bgFailed, setBgFailed] = useState(false);
+
+  const activeCabana = useMemo(
+    () => cabanas.find((c) => c.status === 'Available') ?? null,
+    [cabanas]
+  );
+
+  // Fetch live booked/blocked dates for the active cabana & adjust default dates if needed
+  useEffect(() => {
+    if (!activeCabana?._id) {
+      setBlockedDates([]);
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingDates(true);
+
+    fetchUnavailableDates(activeCabana._id)
+      .then((res) => {
+        if (cancelled) return;
+        const dates = res.blockedDates || [];
+        setBlockedDates(dates);
+
+        if (!hasUserEditedDatesRef.current) {
+          const earliest = findEarliestAvailableRange(tomorrowStr, dates, 2);
+          if (earliest.checkIn && earliest.checkOut) {
+            setCheckIn(earliest.checkIn);
+            setCheckOut(earliest.checkOut);
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setBlockedDates([]);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingDates(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCabana?._id, tomorrowStr]);
 
   useEffect(() => {
     setBgFailed(false);
@@ -118,14 +177,21 @@ export function HeroSection({
   const nights = calculateNights(checkIn, checkOut);
 
   const handleCheckInChange = (nextCheckIn: string) => {
+    hasUserEditedDatesRef.current = true;
     setCheckIn(nextCheckIn);
-    if (nextCheckIn && checkOut && checkOut <= nextCheckIn) {
+    if (
+      nextCheckIn &&
+      checkOut &&
+      (checkOut <= nextCheckIn ||
+        rangeHasBlockedNight(nextCheckIn, checkOut, blockedDates))
+    ) {
       setCheckOut('');
     }
     setOpenPicker('checkOut');
   };
 
   const handleCheckOutChange = (nextCheckOut: string) => {
+    hasUserEditedDatesRef.current = true;
     setCheckOut(nextCheckOut);
     setOpenPicker(null);
   };
@@ -136,7 +202,11 @@ export function HeroSection({
       setOpenPicker('checkIn');
       return;
     }
-    if (!checkOut || checkOut <= checkIn) {
+    if (
+      !checkOut ||
+      checkOut <= checkIn ||
+      rangeHasBlockedNight(checkIn, checkOut, blockedDates)
+    ) {
       setOpenPicker('checkOut');
       return;
     }
@@ -231,6 +301,9 @@ export function HeroSection({
               value={checkIn}
               onChange={handleCheckInChange}
               minDate={todayStr}
+              disabledDates={blockedDates}
+              isLoadingDates={isLoadingDates}
+              showLegend
               rangeStart={checkIn}
               rangeEnd={checkOut}
               mode="checkIn"
@@ -252,6 +325,9 @@ export function HeroSection({
               value={checkOut}
               onChange={handleCheckOutChange}
               minDate={checkIn || todayStr}
+              disabledDates={blockedDates}
+              isLoadingDates={isLoadingDates}
+              showLegend
               rangeStart={checkIn}
               rangeEnd={checkOut}
               mode="checkOut"
@@ -284,7 +360,7 @@ export function HeroSection({
                 className="btn-terracotta group inline-flex h-full w-full items-center justify-center gap-2 whitespace-nowrap rounded-2xl px-5 py-4 text-sm font-semibold shadow-gold-glow"
               >
                 <span>
-                  Check Availability
+                  Book Now
                   {nights > 0
                     ? ` (${nights} ${nights === 1 ? 'Night' : 'Nights'})`
                     : ''}

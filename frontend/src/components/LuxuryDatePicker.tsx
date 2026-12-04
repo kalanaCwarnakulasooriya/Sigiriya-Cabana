@@ -118,6 +118,60 @@ export const rangeHasBlockedNight = (
   return false;
 };
 
+export const findEarliestAvailableRange = (
+  startFromIso: string,
+  blockedDates: string[],
+  preferredNights = 2,
+  maxSearchDays = 365
+): { checkIn: string; checkOut: string } => {
+  const blockedSet = new Set(blockedDates);
+  const startBase = parseLocalIsoDate(startFromIso) ?? new Date();
+
+  const tryFind = (
+    nightsNeeded: number
+  ): { checkIn: string; checkOut: string } | null => {
+    for (let offset = 0; offset <= maxSearchDays; offset++) {
+      const candidateStart = new Date(
+        startBase.getFullYear(),
+        startBase.getMonth(),
+        startBase.getDate() + offset
+      );
+      let allOpen = true;
+      for (let n = 0; n < nightsNeeded; n++) {
+        const night = new Date(
+          candidateStart.getFullYear(),
+          candidateStart.getMonth(),
+          candidateStart.getDate() + n
+        );
+        if (blockedSet.has(formatInputDate(night))) {
+          allOpen = false;
+          break;
+        }
+      }
+      if (allOpen) {
+        const candidateEnd = new Date(
+          candidateStart.getFullYear(),
+          candidateStart.getMonth(),
+          candidateStart.getDate() + nightsNeeded
+        );
+        return {
+          checkIn: formatInputDate(candidateStart),
+          checkOut: formatInputDate(candidateEnd),
+        };
+      }
+    }
+    return null;
+  };
+
+  return (
+    tryFind(preferredNights) ??
+    (preferredNights > 1 ? tryFind(1) : null) ?? {
+      checkIn: '',
+      checkOut: '',
+    }
+  );
+};
+
 interface PopoverCoords {
   top: number;
   left: number;
@@ -597,33 +651,62 @@ export function LuxuryDatePicker({
                             'text-charcoal-muted opacity-40 cursor-not-allowed';
                         }
 
-                        const titleText = isPast
-                          ? 'Past date'
+                        const showNotAvailableTooltip =
+                          disabled && !isSelectedEndpoint;
+                        const colIndex = (firstDayOfMonth + day - 1) % 7;
+                        const tooltipAlignClass =
+                          colIndex === 0
+                            ? 'left-0'
+                            : colIndex === 6
+                              ? 'right-0'
+                              : 'left-1/2 -translate-x-1/2';
+
+                        const ariaLabelText = isPast
+                          ? `${formatReadableDate(iso)} — Not Available`
                           : isCheckOutOnlyMorning
-                            ? 'Available for morning check-out'
-                            : isBlocked
-                              ? 'Unavailable / Booked'
+                            ? `${formatReadableDate(iso)} — Available for morning check-out`
+                            : isBlocked || disabled
+                              ? `${formatReadableDate(iso)} — Not Available`
                               : formatReadableDate(iso);
 
                         return (
-                          <button
+                          <div
                             key={iso}
-                            type="button"
-                            disabled={disabled}
-                            onClick={() => handleDaySelect(iso)}
-                            onMouseEnter={() => {
-                              if (!disabled) setHoveredDate(iso);
-                            }}
-                            aria-label={titleText}
-                            aria-pressed={isSelectedEndpoint}
-                            title={titleText}
-                            className={`relative flex h-9 w-full items-center justify-center rounded-xl text-xs transition-colors duration-150 ${cellClass}`}
+                            className="group/day relative flex items-center justify-center"
                           >
-                            <span>{day}</span>
-                            {iso === todayStr && !isSelectedEndpoint && (
-                              <span className="absolute bottom-1 h-1 w-1 rounded-full bg-[#C88A55]" />
+                            <button
+                              type="button"
+                              disabled={disabled}
+                              onClick={() => handleDaySelect(iso)}
+                              onMouseEnter={() => {
+                                if (!disabled) setHoveredDate(iso);
+                              }}
+                              aria-label={ariaLabelText}
+                              aria-pressed={isSelectedEndpoint}
+                              title={
+                                showNotAvailableTooltip
+                                  ? undefined
+                                  : isCheckOutOnlyMorning
+                                    ? 'Available for morning check-out'
+                                    : formatReadableDate(iso)
+                              }
+                              className={`relative flex h-9 w-full items-center justify-center rounded-xl text-xs transition-colors duration-150 ${cellClass}`}
+                            >
+                              <span>{day}</span>
+                              {iso === todayStr && !isSelectedEndpoint && (
+                                <span className="absolute bottom-1 h-1 w-1 rounded-full bg-[#C88A55]" />
+                              )}
+                            </button>
+
+                            {showNotAvailableTooltip && (
+                              <span
+                                role="tooltip"
+                                className={`pointer-events-none absolute bottom-full z-20 mb-1.5 whitespace-nowrap rounded bg-[#1B362D] px-2 py-0.5 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-150 group-hover/day:opacity-100 ${tooltipAlignClass}`}
+                              >
+                                Not Available
+                              </span>
                             )}
-                          </button>
+                          </div>
                         );
                       }
                     )}
