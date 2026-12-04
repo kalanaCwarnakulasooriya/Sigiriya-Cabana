@@ -122,7 +122,7 @@ export function CabanasSection({
   onViewDetails,
   onBookCabana,
 }: CabanasSectionProps) {
-  const { formatPrice } = useCurrency();
+  const { currency, formatPrice, getPriceParts } = useCurrency();
   const { settings } = useSettings();
 
   const availableCabanas = cabanas.filter((c) => c.status === 'Available');
@@ -372,49 +372,70 @@ export function CabanasSection({
                         </div>
 
                         {/* Pricing & Actions Footer */}
-                        <div className="mt-6 flex flex-col gap-4 border-t border-forest/10 pt-5 sm:flex-row sm:items-end sm:justify-between">
-                          <div>
-                            <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-charcoal-muted">
-                              Nightly Rate
-                            </span>
-                            <div className="mt-0.5 flex items-baseline gap-1.5">
-                              <span className="font-serif text-3xl font-semibold text-forest sm:text-4xl">
-                                {formatPrice(cabana.priceUSD, cabana.priceLKR)}
-                              </span>
-                              <span className="text-xs text-charcoal-muted">
-                                / night
-                              </span>
-                            </div>
-                            {nights > 0 && (
-                              <p className="mt-1 text-xs font-medium text-terracotta-700">
-                                Est. {nights} nights:{' '}
-                                {formatPrice(
-                                  cabana.priceUSD * nights,
-                                  cabana.priceLKR * nights
+                        {(() => {
+                          const nightlyParts = getPriceParts(
+                            cabana.priceUSD,
+                            cabana.priceLKR
+                          );
+                          return (
+                            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-forest/10 pt-5 sm:flex-nowrap">
+                              <div className="shrink-0">
+                                <span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-charcoal-muted">
+                                  Nightly Rate
+                                </span>
+                                <div className="mt-0.5 flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
+                                  {currency === 'LKR' ? (
+                                    <>
+                                      <span className="text-base font-medium text-stone-600">
+                                        {nightlyParts.prefix}
+                                      </span>
+                                      <span className="font-serif text-2xl font-semibold text-[#1B362D] xl:text-3xl">
+                                        {nightlyParts.amount}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span className="font-serif text-3xl font-semibold text-[#1B362D] xl:text-4xl">
+                                      {nightlyParts.prefix}
+                                      {nightlyParts.amount}
+                                    </span>
+                                  )}
+                                  <span className="whitespace-nowrap text-xs text-stone-500">
+                                    / night
+                                  </span>
+                                </div>
+                                {nights > 0 && (
+                                  <p className="mt-1 whitespace-nowrap text-xs font-medium text-terracotta-700">
+                                    Est. {nights}{' '}
+                                    {nights === 1 ? 'night' : 'nights'}:{' '}
+                                    {formatPrice(
+                                      cabana.priceUSD * nights,
+                                      cabana.priceLKR * nights
+                                    )}
+                                  </p>
                                 )}
-                              </p>
-                            )}
-                          </div>
+                              </div>
 
-                          <div className="flex flex-wrap items-center gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() => onViewDetails(cabana)}
-                              className="btn-outline flex-1 px-5 py-2.5 sm:flex-initial"
-                            >
-                              <Eye className="h-4 w-4" />
-                              View Details
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onBookCabana(cabana)}
-                              className="btn-terracotta flex-1 px-5 py-2.5 sm:flex-initial"
-                            >
-                              <CalendarCheck className="h-4 w-4" />
-                              Book This Cabana
-                            </button>
-                          </div>
-                        </div>
+                              <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => onViewDetails(cabana)}
+                                  className="btn-outline shrink-0 whitespace-nowrap px-4 py-2.5 text-xs xl:px-5 xl:text-sm"
+                                >
+                                  <Eye className="h-4 w-4 shrink-0" />
+                                  View Details
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onBookCabana(cabana)}
+                                  className="btn-terracotta shrink-0 whitespace-nowrap px-4 py-2.5 text-xs xl:px-5 xl:text-sm"
+                                >
+                                  <CalendarCheck className="h-4 w-4 shrink-0" />
+                                  Book This Cabana
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   </motion.article>

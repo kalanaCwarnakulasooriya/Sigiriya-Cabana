@@ -117,7 +117,8 @@ export function BookingModal() {
     saveDraft,
     clearDraft,
   } = useBookingModal();
-  const { currency, formatPrice, convertUsdToLkr } = useCurrency();
+  const { currency, formatPrice, getPriceParts, convertUsdToLkr } =
+    useCurrency();
   const { settings } = useSettings();
 
   const draftRef = useRef(draft);
@@ -412,12 +413,12 @@ export function BookingModal() {
 
   const formattedEarlyFeeTag =
     currency === 'LKR'
-      ? `+LKR ${earlyCheckInFeeLkr.toLocaleString()}`
+      ? `+LKR\u00A0${earlyCheckInFeeLkr.toLocaleString()}`
       : `+$${EARLY_CHECK_IN_FEE_USD}`;
 
   const formattedLateFeeTag =
     currency === 'LKR'
-      ? `+LKR ${lateCheckOutFeeLkr.toLocaleString()}`
+      ? `+LKR\u00A0${lateCheckOutFeeLkr.toLocaleString()}`
       : `+$${LATE_CHECK_OUT_FEE_USD}`;
 
   const checkInTimeOptions = useMemo<readonly LuxurySelectOption<string>[]>(
@@ -948,11 +949,11 @@ export function BookingModal() {
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between pt-4">
+                    <div className="flex items-center justify-between gap-3 pt-4">
                       <span className="font-semibold text-forest">
                         Total Estimated Amount
                       </span>
-                      <span className="font-serif text-2xl font-semibold text-forest">
+                      <span className="shrink-0 whitespace-nowrap font-serif text-2xl font-semibold text-forest">
                         {formatPrice(
                           confirmedBooking.totalUSD,
                           confirmedBooking.totalLKR
@@ -1114,12 +1115,15 @@ export function BookingModal() {
                                 {selectedCabana.name}
                               </p>
                               <p className="mt-0.5 text-xs font-medium text-terracotta-700">
-                                {formatPrice(
-                                  selectedCabana.priceUSD,
-                                  selectedCabana.priceLKR
-                                )}{' '}
-                                / night &middot; Room Only &bull; Complimentary
-                                Ceylon Bed Tea
+                                <span className="whitespace-nowrap font-semibold">
+                                  {formatPrice(
+                                    selectedCabana.priceUSD,
+                                    selectedCabana.priceLKR
+                                  )}{' '}
+                                  / night
+                                </span>{' '}
+                                &middot; Room Only &bull; Complimentary Ceylon
+                                Bed Tea
                               </p>
                             </div>
                           </div>
@@ -1461,7 +1465,7 @@ export function BookingModal() {
                       <div className="mt-4 space-y-2.5 text-sm">
                         {selectedCabana && nights > 0 ? (
                           <div className="flex items-center justify-between gap-2 text-cream/90">
-                            <span>
+                            <span className="whitespace-nowrap">
                               {formatPrice(
                                 selectedCabana.priceUSD,
                                 selectedCabana.priceLKR
@@ -1469,7 +1473,7 @@ export function BookingModal() {
                               &times; {nights}{' '}
                               {nights === 1 ? 'night' : 'nights'}
                             </span>
-                            <span className="font-medium">
+                            <span className="shrink-0 whitespace-nowrap font-medium">
                               {formatPrice(stayUSD, stayLKR)}
                             </span>
                           </div>
@@ -1485,7 +1489,7 @@ export function BookingModal() {
                             <span className="leading-snug">
                               Early Check-in (Before 11:00 AM)
                             </span>
-                            <span className="shrink-0 font-medium text-cream">
+                            <span className="shrink-0 whitespace-nowrap font-medium text-cream">
                               {formatPrice(
                                 EARLY_CHECK_IN_FEE_USD,
                                 earlyCheckInFeeLkr
@@ -1499,7 +1503,7 @@ export function BookingModal() {
                             <span className="leading-snug">
                               Late Check-out (After 2:00 PM)
                             </span>
-                            <span className="shrink-0 font-medium text-cream">
+                            <span className="shrink-0 whitespace-nowrap font-medium text-cream">
                               {formatPrice(
                                 LATE_CHECK_OUT_FEE_USD,
                                 lateCheckOutFeeLkr
@@ -1514,7 +1518,7 @@ export function BookingModal() {
                             className="flex items-start justify-between gap-3 text-xs text-cream/80"
                           >
                             <span className="leading-snug">{addon.name}</span>
-                            <span className="shrink-0 font-medium text-cream">
+                            <span className="shrink-0 whitespace-nowrap font-medium text-cream">
                               {formatPrice(addon.priceUSD, addon.priceLKR)}
                             </span>
                           </div>
@@ -1522,16 +1526,46 @@ export function BookingModal() {
 
                         <div className="flex items-center justify-between border-t border-white/15 pt-3 text-xs text-gold-light/90">
                           <span>Morning Ceylon Bed Tea</span>
-                          <span>Complimentary</span>
+                          <span className="shrink-0 whitespace-nowrap">
+                            Complimentary
+                          </span>
                         </div>
 
-                        <div className="flex items-baseline justify-between border-t border-white/15 pt-3.5">
+                        <div className="flex items-baseline justify-between gap-3 border-t border-white/15 pt-3.5">
                           <span className="text-sm font-semibold text-cream">
                             Total Estimated Price
                           </span>
-                          <span className="font-serif text-3xl font-semibold text-gold-light">
-                            {nights > 0 ? formatPrice(totalUSD, totalLKR) : '—'}
-                          </span>
+                          {nights > 0 ? (
+                            (() => {
+                              const totalParts = getPriceParts(
+                                totalUSD,
+                                totalLKR
+                              );
+                              return (
+                                <span className="inline-flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
+                                  {currency === 'LKR' ? (
+                                    <>
+                                      <span className="text-base font-medium text-gold-light/85">
+                                        {totalParts.prefix}
+                                      </span>
+                                      <span className="font-serif text-2xl font-semibold text-gold-light sm:text-3xl">
+                                        {totalParts.amount}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span className="font-serif text-3xl font-semibold text-gold-light">
+                                      {totalParts.prefix}
+                                      {totalParts.amount}
+                                    </span>
+                                  )}
+                                </span>
+                              );
+                            })()
+                          ) : (
+                            <span className="font-serif text-3xl font-semibold text-gold-light">
+                              —
+                            </span>
+                          )}
                         </div>
                       </div>
 

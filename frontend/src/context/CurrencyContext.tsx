@@ -12,6 +12,11 @@ import type { Currency } from '@/types';
 const CURRENCY_STORAGE_KEY = 'sigiriya_cabana_currency';
 const FALLBACK_USD_TO_LKR = 300;
 
+export interface FormattedPriceParts {
+  prefix: string;
+  amount: string;
+}
+
 interface CurrencyContextValue {
   currency: Currency;
   symbol: string;
@@ -21,6 +26,10 @@ interface CurrencyContextValue {
   toggleCurrency: () => void;
   convertUsdToLkr: (amountUSD: number) => number;
   formatPrice: (priceUSD: number, explicitPriceLKR?: number) => string;
+  getPriceParts: (
+    priceUSD: number,
+    explicitPriceLKR?: number
+  ) => FormattedPriceParts;
 }
 
 const CurrencyContext = createContext<CurrencyContextValue | undefined>(
@@ -64,14 +73,13 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     [usdToLkrRate]
   );
 
-  const formatPrice = useCallback(
-    (priceUSD: number, explicitPriceLKR?: number): string => {
+  const getPriceParts = useCallback(
+    (priceUSD: number, explicitPriceLKR?: number): FormattedPriceParts => {
       if (currency === 'USD') {
-        return new Intl.NumberFormat('en-US', {
-          style: 'currency',
-          currency: 'USD',
+        const formattedNumber = new Intl.NumberFormat('en-US', {
           maximumFractionDigits: Number.isInteger(priceUSD) ? 0 : 2,
         }).format(priceUSD);
+        return { prefix: '$', amount: formattedNumber };
       }
 
       const lkrAmount =
@@ -79,11 +87,21 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
           ? Math.round(explicitPriceLKR)
           : Math.round(priceUSD * usdToLkrRate);
 
-      return `Rs. ${new Intl.NumberFormat('en-LK', {
+      const formattedNumber = new Intl.NumberFormat('en-LK', {
         maximumFractionDigits: 0,
-      }).format(lkrAmount)}`;
+      }).format(lkrAmount);
+
+      return { prefix: 'Rs.', amount: formattedNumber };
     },
     [currency, usdToLkrRate]
+  );
+
+  const formatPrice = useCallback(
+    (priceUSD: number, explicitPriceLKR?: number): string => {
+      const { prefix, amount } = getPriceParts(priceUSD, explicitPriceLKR);
+      return currency === 'USD' ? `${prefix}${amount}` : `${prefix}\u00A0${amount}`;
+    },
+    [currency, getPriceParts]
   );
 
   const value = useMemo<CurrencyContextValue>(
@@ -96,6 +114,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       toggleCurrency,
       convertUsdToLkr,
       formatPrice,
+      getPriceParts,
     }),
     [
       currency,
@@ -105,6 +124,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       toggleCurrency,
       convertUsdToLkr,
       formatPrice,
+      getPriceParts,
     ]
   );
 

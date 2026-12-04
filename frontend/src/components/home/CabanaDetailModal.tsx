@@ -98,7 +98,7 @@ export function CabanaDetailModal({
   onClose,
   onBookCabana,
 }: CabanaDetailModalProps) {
-  const { formatPrice } = useCurrency();
+  const { currency, formatPrice, getPriceParts } = useCurrency();
   const { settings } = useSettings();
   const [photoIndex, setPhotoIndex] = useState(0);
 
@@ -305,25 +305,50 @@ export function CabanaDetailModal({
                     </p>
                   </div>
 
-                  <div className="rounded-2xl border border-forest/10 bg-white px-5 py-3 text-right shadow-luxury-sm">
+                  <div className="shrink-0 rounded-2xl border border-forest/10 bg-white px-5 py-3 text-right shadow-luxury-sm">
                     {cabana.status === 'Available' ? (
-                      <>
-                        <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-charcoal-muted">
-                          Nightly Rate
-                        </span>
-                        <span className="font-serif text-3xl font-semibold text-forest">
-                          {formatPrice(cabana.priceUSD, cabana.priceLKR)}
-                        </span>
-                        {nights > 0 && (
-                          <span className="block text-xs font-medium text-terracotta-700">
-                            {nights} {nights === 1 ? 'night' : 'nights'}:{' '}
-                            {formatPrice(
-                              cabana.priceUSD * nights,
-                              cabana.priceLKR * nights
+                      (() => {
+                        const nightlyParts = getPriceParts(
+                          cabana.priceUSD,
+                          cabana.priceLKR
+                        );
+                        return (
+                          <>
+                            <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-charcoal-muted">
+                              Nightly Rate
+                            </span>
+                            <div className="mt-0.5 flex items-baseline justify-end gap-1.5 whitespace-nowrap">
+                              {currency === 'LKR' ? (
+                                <>
+                                  <span className="text-base font-medium text-stone-600">
+                                    {nightlyParts.prefix}
+                                  </span>
+                                  <span className="font-serif text-2xl font-semibold text-[#1B362D] sm:text-3xl">
+                                    {nightlyParts.amount}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="font-serif text-3xl font-semibold text-[#1B362D]">
+                                  {nightlyParts.prefix}
+                                  {nightlyParts.amount}
+                                </span>
+                              )}
+                              <span className="whitespace-nowrap text-xs text-stone-500">
+                                / night
+                              </span>
+                            </div>
+                            {nights > 0 && (
+                              <span className="mt-0.5 block whitespace-nowrap text-xs font-medium text-terracotta-700">
+                                {nights} {nights === 1 ? 'night' : 'nights'}:{' '}
+                                {formatPrice(
+                                  cabana.priceUSD * nights,
+                                  cabana.priceLKR * nights
+                                )}
+                              </span>
                             )}
-                          </span>
-                        )}
-                      </>
+                          </>
+                        );
+                      })()
                     ) : (
                       <>
                         <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-terracotta-600">

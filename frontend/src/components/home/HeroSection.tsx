@@ -277,8 +277,10 @@ export function HeroSection({
             <span className="inline-flex items-center gap-1.5">
               <Sparkles className="h-4 w-4 shrink-0 text-[#C88A55]" />
               <span>
-                From {startingRateLabel} / night &middot; Complimentary Ceylon
-                Bed Tea
+                <span className="whitespace-nowrap">
+                  From {startingRateLabel} / night
+                </span>{' '}
+                &middot; Complimentary Ceylon Bed Tea
               </span>
             </span>
           </div>
