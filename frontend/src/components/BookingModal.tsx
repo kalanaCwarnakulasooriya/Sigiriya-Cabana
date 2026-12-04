@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Banknote,
   Bike,
   CalendarCheck,
   Car,
@@ -10,12 +13,19 @@ import {
   Clock,
   Coffee,
   Copy,
+  CreditCard,
   Info,
   Loader2,
+  Lock,
+  Mail,
   MessageCircle,
   Mountain,
+  Phone,
+  Printer,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
+  User,
   Users,
   UtensilsCrossed,
   Waves,
@@ -54,6 +64,7 @@ import type {
   Cabana,
   Experience,
   ExperienceIconKey,
+  PaymentMethod,
 } from '@/types';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -74,6 +85,126 @@ const LATE_CHECK_OUT_TIMES = new Set<string>([
   FREE_LATE_CHECK_OUT_VALUE,
   LATE_AFTER_2_CHECK_OUT_VALUE,
 ]);
+
+type DetectedCardBrand = 'Visa' | 'Mastercard' | 'Amex' | 'Discover' | null;
+
+const detectCardBrand = (raw: string): DetectedCardBrand => {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return null;
+  if (/^4/.test(digits)) return 'Visa';
+  if (/^(5[1-5]|222[1-9]|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720)/.test(digits)) {
+    return 'Mastercard';
+  }
+  if (/^3[47]/.test(digits)) return 'Amex';
+  if (/^(6011|65|64[4-9])/.test(digits)) return 'Discover';
+  return null;
+};
+
+const formatCardNumberInput = (raw: string): string => {
+  const digits = raw.replace(/\D/g, '');
+  const brand = detectCardBrand(digits);
+  if (brand === 'Amex') {
+    const trimmed = digits.slice(0, 15);
+    const parts = [
+      trimmed.slice(0, 4),
+      trimmed.slice(4, 10),
+      trimmed.slice(10, 15),
+    ].filter(Boolean);
+    return parts.join(' ');
+  }
+  const trimmed = digits.slice(0, 16);
+  return trimmed.replace(/(\d{4})(?=\d)/g, '$1 ').trim();
+};
+
+const formatCardExpiryInput = (raw: string): string => {
+  const digits = raw.replace(/\D/g, '').slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+};
+
+const isValidLuhnNumber = (digits: string): boolean => {
+  if (!/^\d{13,19}$/.test(digits)) return false;
+  let sum = 0;
+  let shouldDouble = false;
+  for (let i = digits.length - 1; i >= 0; i -= 1) {
+    let digit = Number(digits[i]);
+    if (shouldDouble) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+    shouldDouble = !shouldDouble;
+  }
+  return sum % 10 === 0;
+};
+
+const validateCardFields = (params: {
+  cardholderName: string;
+  cardNumber: string;
+  expiry: string;
+  cvc: string;
+}): string | null => {
+  const { cardholderName, cardNumber, expiry, cvc } = params;
+  if (cardholderName.trim().length < 2) {
+    return 'Please enter the cardholder name as shown on your card.';
+  }
+
+  const digits = cardNumber.replace(/\D/g, '');
+  if (digits.length < 13 || digits.length > 19 || !isValidLuhnNumber(digits)) {
+    return 'Please enter a valid card number.';
+  }
+
+  const expMatch = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(expiry.trim());
+  if (!expMatch) {
+    return 'Please enter a valid expiry date in MM/YY format.';
+  }
+
+  const expMonth = Number(expMatch[1]);
+  const expYear = 2000 + Number(expMatch[2]);
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth() + 1;
+
+  if (
+    expYear < currentYear ||
+    (expYear === currentYear && expMonth < currentMonth)
+  ) {
+    return 'This card has expired. Please use a valid card.';
+  }
+
+  const brand = detectCardBrand(digits);
+  const cvcDigits = cvc.replace(/\D/g, '');
+  if (brand === 'Amex' ? cvcDigits.length !== 4 : cvcDigits.length < 3 || cvcDigits.length > 4) {
+    return brand === 'Amex'
+      ? 'Please enter the 4-digit security code (CVC) on your card.'
+      : 'Please enter a valid 3 or 4-digit security code (CVC).';
+  }
+
+  return null;
+};
+
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+interface ConfirmedReceiptMeta {
+  cabanaName: string;
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  checkInTime: string;
+  checkOutTime: string;
+  hasEarlyFee: boolean;
+  hasLateFee: boolean;
+  earlyFeeLkr: number;
+  lateFeeLkr: number;
+  cardBrand: string;
+  cardLast4: string;
+}
 
 const getPreviousIsoDate = (iso: string): string => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
@@ -117,7 +248,7 @@ export function BookingModal() {
     saveDraft,
     clearDraft,
   } = useBookingModal();
-  const { currency, formatPrice, getPriceParts, convertUsdToLkr } =
+  const { currency, usdToLkrRate, formatPrice, getPriceParts, convertUsdToLkr } =
     useCurrency();
   const { settings } = useSettings();
 
@@ -157,13 +288,31 @@ export function BookingModal() {
   const [guestPhone, setGuestPhone] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
 
+  // 2-Step Checkout Navigation
+  const [currentStep, setCurrentStep] = useState<1 | 2>(1);
+  const modalScrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Online Card / Property Payment State (never persisted to sessionStorage)
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card');
+  const [cardholderName, setCardholderName] = useState<string>('');
+  const [cardNumber, setCardNumber] = useState<string>('');
+  const [cardExpiry, setCardExpiry] = useState<string>('');
+  const [cardCvc, setCardCvc] = useState<string>('');
+
   // Submission & feedback
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(
     null
   );
+  const [confirmedMeta, setConfirmedMeta] =
+    useState<ConfirmedReceiptMeta | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
+
+  const detectedCardBrand = useMemo(
+    () => detectCardBrand(cardNumber),
+    [cardNumber]
+  );
 
   const selectedCabana = useMemo(
     () =>
@@ -182,10 +331,17 @@ export function BookingModal() {
     }
 
     let cancelled = false;
+    setCurrentStep(1);
     setConfirmedBooking(null);
+    setConfirmedMeta(null);
     setFormError(null);
     setCopiedRef(false);
     setOpenPicker(null);
+    setPaymentMethod('card');
+    setCardholderName('');
+    setCardNumber('');
+    setCardExpiry('');
+    setCardCvc('');
 
     const saved = draftRef.current;
     const nextCheckIn = prefill.checkIn || saved?.checkIn || '';
@@ -586,30 +742,97 @@ export function BookingModal() {
     return null;
   };
 
-  // Action 1: Confirm Booking Request -> POST /api/bookings
-  const handleConfirmBooking = async (e: FormEvent) => {
-    e.preventDefault();
-    setFormError(null);
-
+  const validateStep1 = (): string | null => {
     const baseError = validateDatesAndCabana();
     if (baseError) {
-      setFormError(baseError);
+      return baseError;
+    }
+    if (!guestName.trim()) {
+      return 'Please enter your full name.';
+    }
+    if (!EMAIL_REGEX.test(guestEmail.trim())) {
+      return 'Please enter a valid email address.';
+    }
+    if (guestPhone.trim().length < 6) {
+      return 'Please enter a valid phone or WhatsApp number.';
+    }
+    return null;
+  };
+
+  const scrollModalToTop = () => {
+    modalScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleContinueToPayment = () => {
+    setFormError(null);
+    const step1Error = validateStep1();
+    if (step1Error) {
+      setFormError(step1Error);
+      return;
+    }
+    setOpenPicker(null);
+    if (!cardholderName.trim() && guestName.trim()) {
+      setCardholderName(guestName.trim());
+    }
+    setCurrentStep(2);
+    scrollModalToTop();
+  };
+
+  const handleBackToDetails = () => {
+    setFormError(null);
+    setCurrentStep(1);
+    scrollModalToTop();
+  };
+
+  // Submit booking (Online Card Instant Confirmation or Pay on Arrival Hold)
+  const handleConfirmBooking = async (e: FormEvent) => {
+    e.preventDefault();
+
+    if (currentStep === 1) {
+      handleContinueToPayment();
       return;
     }
 
-    if (!guestName.trim()) {
-      setFormError('Please enter your full name.');
+    setFormError(null);
+
+    const step1Error = validateStep1();
+    if (step1Error) {
+      setFormError(step1Error);
+      setCurrentStep(1);
+      scrollModalToTop();
       return;
     }
-    if (!EMAIL_REGEX.test(guestEmail.trim())) {
-      setFormError('Please enter a valid email address.');
-      return;
+
+    if (paymentMethod === 'card') {
+      const cardError = validateCardFields({
+        cardholderName,
+        cardNumber,
+        expiry: cardExpiry,
+        cvc: cardCvc,
+      });
+      if (cardError) {
+        setFormError(cardError);
+        return;
+      }
     }
-    if (guestPhone.trim().length < 6) {
-      setFormError('Please enter a valid WhatsApp or phone number.');
-      return;
-    }
+
     if (!selectedCabana) return;
+
+    const cleanCardDigits = cardNumber.replace(/\D/g, '');
+    const submittedMeta: ConfirmedReceiptMeta = {
+      cabanaName: selectedCabana.name,
+      checkIn,
+      checkOut,
+      nights,
+      checkInTime,
+      checkOutTime,
+      hasEarlyFee: hasEarlyCheckInFee,
+      hasLateFee: hasLateCheckOutFee,
+      earlyFeeLkr: earlyCheckInFeeLkr,
+      lateFeeLkr: lateCheckOutFeeLkr,
+      cardBrand: detectedCardBrand || 'Card',
+      cardLast4: cleanCardDigits.slice(-4),
+    };
 
     setIsSubmitting(true);
     try {
@@ -626,7 +849,25 @@ export function BookingModal() {
         children,
         addOns: selectedAddOns,
         currency,
+        exchangeRate: usdToLkrRate,
+        paymentMethod,
+        ...(paymentMethod === 'card'
+          ? {
+              paymentDetails: {
+                cardholderName: cardholderName.trim(),
+                cardNumber: cleanCardDigits,
+                expiry: cardExpiry.trim(),
+                cvc: cardCvc.trim(),
+              },
+            }
+          : {}),
         notes: notes.trim(),
+      });
+
+      setConfirmedMeta({
+        ...submittedMeta,
+        cardBrand: booking.cardBrand || submittedMeta.cardBrand,
+        cardLast4: booking.cardLast4 || submittedMeta.cardLast4,
       });
       setConfirmedBooking(booking);
       clearDraft({ submitted: true });
@@ -635,11 +876,17 @@ export function BookingModal() {
       setGuestPhone('');
       setNotes('');
       setSelectedAddOnIds([]);
+      setCardholderName('');
+      setCardNumber('');
+      setCardExpiry('');
+      setCardCvc('');
     } catch (err) {
       setFormError(
         extractApiErrorMessage(
           err,
-          'Could not submit your booking request. Please try again or book via WhatsApp.'
+          paymentMethod === 'card'
+            ? 'Payment could not be completed. Please verify your card details or select Pay on Arrival.'
+            : 'Could not submit your reservation. Please try again.'
         )
       );
     } finally {
@@ -647,89 +894,11 @@ export function BookingModal() {
     }
   };
 
-  // Action 2: Book via WhatsApp
-  const handleBookViaWhatsApp = () => {
-    setFormError(null);
-    const baseError = validateDatesAndCabana();
-    if (baseError || !selectedCabana) {
-      setFormError(baseError || 'Please select a cabana and valid dates.');
-      return;
-    }
-
-    const guestSummary = `${adults} ${adults === 1 ? 'Adult' : 'Adults'}${
-      children > 0
-        ? `, ${children} ${children === 1 ? 'Child' : 'Children'}`
-        : ''
-    }`;
-
-    const selectedCheckInLabel =
-      checkInTimeOptions.find((o) => o.value === checkInTime)?.label ||
-      checkInTime;
-    const selectedCheckOutLabel =
-      checkOutTimeOptions.find((o) => o.value === checkOutTime)?.label ||
-      checkOutTime;
-
-    const messageLines = [
-      'Ayubowan Sigiriya Cabana Concierge!',
-      'I would like to book a stay with the following details:',
-      '',
-      `*Cabana:* ${selectedCabana.name}`,
-      `*Check-in:* ${checkIn}`,
-      `*Expected Check-in Time:* ${selectedCheckInLabel}`,
-      `*Check-out:* ${checkOut}`,
-      `*Expected Check-out Time:* ${selectedCheckOutLabel}`,
-      `*Duration:* ${nights} ${nights === 1 ? 'Night' : 'Nights'}`,
-      `*Guests:* ${guestSummary}`,
-    ];
-
-    if (hasEarlyCheckInFee) {
-      messageLines.push(
-        `*Early Check-in (Before 11:00 AM):* ${formatPrice(
-          EARLY_CHECK_IN_FEE_USD,
-          earlyCheckInFeeLkr
-        )}`
-      );
-    }
-    if (hasLateCheckOutFee) {
-      messageLines.push(
-        `*Late Check-out (After 2:00 PM):* ${formatPrice(
-          LATE_CHECK_OUT_FEE_USD,
-          lateCheckOutFeeLkr
-        )}`
-      );
-    }
-
-    if (selectedAddOns.length > 0) {
-      const addOnsText = selectedAddOns
-        .map((a) => `  • ${a.name} (${formatPrice(a.priceUSD, a.priceLKR)})`)
-        .join('\n');
-      messageLines.push(`*Selected Add-ons:*`, addOnsText);
-    }
-
-    messageLines.push(
-      `*Estimated Total:* ${formatPrice(totalUSD, totalLKR)} (${currency})`
-    );
-
-    if (guestName.trim()) {
-      messageLines.push('', `*Guest Name:* ${guestName.trim()}`);
-    }
-    if (guestEmail.trim()) {
-      messageLines.push(`*Email:* ${guestEmail.trim()}`);
-    }
-    if (notes.trim()) {
-      messageLines.push(`*Special Requests:* ${notes.trim()}`);
-    }
-
-    const url = buildWhatsAppUrl(
-      settings.whatsappNumber,
-      messageLines.join('\n')
-    );
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
   const bookingReferenceId = confirmedBooking
     ? `SC-${confirmedBooking._id.slice(-6).toUpperCase()}`
     : '';
+
+  const isPaidOnlineConfirmation = confirmedBooking?.paymentStatus === 'paid';
 
   const handleCopyRef = async () => {
     if (!bookingReferenceId) return;
@@ -739,6 +908,194 @@ export function BookingModal() {
       setTimeout(() => setCopiedRef(false), 2000);
     } catch {
       // Ignore clipboard permission errors
+    }
+  };
+
+  const handlePrintReceipt = () => {
+    if (!confirmedBooking) return;
+
+    const meta = confirmedMeta;
+    const cabanaName =
+      meta?.cabanaName ||
+      (typeof confirmedBooking.cabanaId === 'object'
+        ? confirmedBooking.cabanaId.name
+        : selectedCabana?.name || 'Sigiriya Cabana');
+    const receiptCheckIn = meta?.checkIn || confirmedBooking.checkIn.slice(0, 10);
+    const receiptCheckOut =
+      meta?.checkOut || confirmedBooking.checkOut.slice(0, 10);
+    const receiptNights =
+      meta?.nights ?? calculateNights(receiptCheckIn, receiptCheckOut);
+    const receiptCheckInTime =
+      confirmedBooking.checkInTime ||
+      meta?.checkInTime ||
+      DEFAULT_CHECK_IN_TIME;
+    const receiptCheckOutTime =
+      confirmedBooking.checkOutTime ||
+      meta?.checkOutTime ||
+      DEFAULT_CHECK_OUT_TIME;
+
+    const paidLabel = isPaidOnlineConfirmation
+      ? `Paid via ${meta?.cardBrand || confirmedBooking.cardBrand || 'Card'} •••• ${
+          meta?.cardLast4 || confirmedBooking.cardLast4 || '****'
+        }`
+      : 'Pay on Arrival / Bank Transfer';
+
+    const amountDisplay = formatPrice(
+      confirmedBooking.totalUSD,
+      confirmedBooking.totalLKR > 0 ? confirmedBooking.totalLKR : undefined
+    );
+
+    const extraRows: string[] = [];
+    if (meta?.hasEarlyFee) {
+      extraRows.push(
+        `<tr><td>Early Check-in (Before 11:00 AM)</td><td style="text-align:right">${escapeHtml(
+          formatPrice(EARLY_CHECK_IN_FEE_USD, meta.earlyFeeLkr)
+        )}</td></tr>`
+      );
+    }
+    if (meta?.hasLateFee) {
+      extraRows.push(
+        `<tr><td>Late Check-out (After 2:00 PM)</td><td style="text-align:right">${escapeHtml(
+          formatPrice(LATE_CHECK_OUT_FEE_USD, meta.lateFeeLkr)
+        )}</td></tr>`
+      );
+    }
+    confirmedBooking.addOns.forEach((addon) => {
+      extraRows.push(
+        `<tr><td>${escapeHtml(addon.name)}</td><td style="text-align:right">${escapeHtml(
+          formatPrice(addon.priceUSD, addon.priceLKR > 0 ? addon.priceLKR : undefined)
+        )}</td></tr>`
+      );
+    });
+
+    const receiptHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Sigiriya Cabana Receipt — ${escapeHtml(bookingReferenceId)}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1B362D; background: #FAF8F5; margin: 0; padding: 32px; }
+    .card { max-width: 680px; margin: 0 auto; background: #fff; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden; }
+    .header { background: #1B362D; color: #FAF8F5; padding: 28px 32px; display: flex; justify-content: space-between; align-items: center; }
+    .brand { font-family: Georgia, serif; font-size: 24px; letter-spacing: 0.04em; margin: 0; }
+    .sub { font-size: 12px; color: #E3CC99; margin-top: 4px; }
+    .badge { display: inline-block; padding: 6px 12px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; background: ${
+      isPaidOnlineConfirmation ? '#DCFCE7' : '#FEF3C7'
+    }; color: ${isPaidOnlineConfirmation ? '#166534' : '#92400E'}; }
+    .body { padding: 28px 32px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid #EAE2D6; }
+    .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #6B7280; margin-bottom: 4px; }
+    .val { font-size: 14px; font-weight: 600; color: #1B362D; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 13px; }
+    td { padding: 8px 0; border-bottom: 1px solid #F3EFE8; }
+    .total-row td { border-bottom: none; border-top: 2px solid #1B362D; padding-top: 14px; font-size: 16px; font-weight: 700; }
+    .footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #EAE2D6; font-size: 11px; color: #6B7280; line-height: 1.6; }
+    @media print { body { background: #fff; padding: 0; } .card { border: none; } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="header">
+      <div>
+        <h1 class="brand">Sigiriya Cabana</h1>
+        <div class="sub">Eco-Luxury Sanctuary &bull; Sigiriya, Sri Lanka</div>
+      </div>
+      <span class="badge">${
+        isPaidOnlineConfirmation
+          ? 'Reservation Confirmed & Paid'
+          : 'Reservation Hold Received'
+      }</span>
+    </div>
+    <div class="body">
+      <div class="grid">
+        <div>
+          <div class="label">Booking Reference</div>
+          <div class="val mono">${escapeHtml(bookingReferenceId)}</div>
+        </div>
+        <div>
+          <div class="label">${
+            confirmedBooking.transactionId ? 'Transaction ID' : 'Booking Status'
+          }</div>
+          <div class="val mono">${escapeHtml(
+            confirmedBooking.transactionId || confirmedBooking.status
+          )}</div>
+        </div>
+        <div>
+          <div class="label">Guest Name</div>
+          <div class="val">${escapeHtml(confirmedBooking.guestName)}</div>
+          <div style="font-size:12px;color:#525B56;margin-top:2px">${escapeHtml(
+            confirmedBooking.guestEmail
+          )} &bull; ${escapeHtml(confirmedBooking.guestPhone)}</div>
+        </div>
+        <div>
+          <div class="label">Payment Method</div>
+          <div class="val">${escapeHtml(paidLabel)}</div>
+        </div>
+        <div>
+          <div class="label">Sanctuary</div>
+          <div class="val">${escapeHtml(cabanaName)}</div>
+          <div style="font-size:12px;color:#525B56;margin-top:2px">${
+            confirmedBooking.adults
+          } ${confirmedBooking.adults === 1 ? 'Adult' : 'Adults'}${
+            confirmedBooking.children > 0
+              ? `, ${confirmedBooking.children} ${
+                  confirmedBooking.children === 1 ? 'Child' : 'Children'
+                }`
+              : ''
+          }</div>
+        </div>
+        <div>
+          <div class="label">Stay Dates (${receiptNights} ${
+            receiptNights === 1 ? 'Night' : 'Nights'
+          })</div>
+          <div class="val">${escapeHtml(formatReadableDate(receiptCheckIn))} &rarr; ${escapeHtml(
+            formatReadableDate(receiptCheckOut)
+          )}</div>
+          <div style="font-size:11px;color:#525B56;margin-top:2px">In: ${escapeHtml(
+            receiptCheckInTime
+          )}<br/>Out: ${escapeHtml(receiptCheckOutTime)}</div>
+        </div>
+      </div>
+
+      <table>
+        <tbody>
+          ${extraRows.join('')}
+          <tr>
+            <td>Morning Ceylon Bed Tea &amp; Private Parking</td>
+            <td style="text-align:right;color:#8F5732;font-weight:600">Complimentary</td>
+          </tr>
+          <tr class="total-row">
+            <td>${isPaidOnlineConfirmation ? 'Total Paid' : 'Total Estimated Amount'} (${escapeHtml(
+              confirmedBooking.currency
+            )})</td>
+            <td style="text-align:right">${escapeHtml(amountDisplay)}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="footer">
+        <strong>Sigiriya Cabana</strong> &bull; Sigiriya Sanctuary Road, Kimbissa, Sigiriya 21120, Sri Lanka<br/>
+        Email: ${escapeHtml(settings.contactEmail)} &bull; Direct Line: ${escapeHtml(
+          settings.whatsappNumber
+        )}<br/>
+        Issued on ${escapeHtml(new Date().toLocaleString())}
+      </div>
+    </div>
+  </div>
+  <script>
+    window.onload = function () { window.focus(); window.print(); };
+  </script>
+</body>
+</html>`;
+
+    const printWindow = window.open('', '_blank', 'width=820,height=920');
+    if (printWindow) {
+      printWindow.document.open();
+      printWindow.document.write(receiptHtml);
+      printWindow.document.close();
+    } else {
+      window.print();
     }
   };
 
@@ -768,122 +1125,261 @@ export function BookingModal() {
             transition={{ duration: 0.28, ease: 'easeOut' }}
             className="relative z-10 flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-stone-200/80 bg-[#FAF8F5] shadow-2xl"
           >
-            {/* Refined Modal Header */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200/70 bg-[#FAF8F5] px-6 py-4 lg:px-8">
-              <div>
-                <span className="eyebrow-label text-[10px]">
-                  <Sparkles className="h-3 w-3" />
-                  Direct Sanctuary Reservation
-                </span>
-                <h2
-                  id="booking-modal-heading"
-                  className="mt-0.5 font-serif text-2xl font-medium text-forest sm:text-3xl"
-                >
-                  {confirmedBooking
-                    ? 'Booking Request Received'
-                    : 'Reserve Your Eco-Luxury Stay'}
-                </h2>
+            {/* Refined Modal Header with 2-Step Progress Stepper */}
+            <div className="border-b border-stone-200/70 bg-[#FAF8F5] px-6 py-4 lg:px-8">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <span className="eyebrow-label text-[10px]">
+                    <Sparkles className="h-3 w-3" />
+                    Direct Sanctuary Reservation
+                  </span>
+                  <h2
+                    id="booking-modal-heading"
+                    className="mt-0.5 font-serif text-2xl font-medium text-forest sm:text-3xl"
+                  >
+                    {confirmedBooking
+                      ? isPaidOnlineConfirmation
+                        ? 'Reservation Confirmed'
+                        : 'Reservation Hold Received'
+                      : currentStep === 1
+                        ? 'Reserve Your Eco-Luxury Stay'
+                        : 'Review & Secure Payment'}
+                  </h2>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  {!confirmedBooking && (
+                    <CurrencySwitcher
+                      variant="dark"
+                      layoutGroupId="booking-modal-currency"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={closeBookingModal}
+                    aria-label="Close booking modal"
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white text-forest transition-colors hover:border-[#C88A55]/50 hover:bg-cream-soft"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                {!confirmedBooking && (
-                  <CurrencySwitcher
-                    variant="dark"
-                    layoutGroupId="booking-modal-currency"
-                  />
-                )}
-                <button
-                  type="button"
-                  onClick={closeBookingModal}
-                  aria-label="Close booking modal"
-                  className="flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white text-forest transition-colors hover:border-[#C88A55]/50 hover:bg-cream-soft"
+              {/* 2-Step Luxury Checkout Progress Indicator */}
+              {!confirmedBooking && !isLoadingCabanas && availableCabanas.length > 0 && (
+                <div
+                  aria-label="Booking progress"
+                  className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200/60 pt-3.5"
                 >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
+                  <div className="flex flex-1 items-center gap-2 sm:gap-3">
+                    {/* Step 1 Pill */}
+                    <button
+                      type="button"
+                      onClick={handleBackToDetails}
+                      disabled={currentStep === 1}
+                      className={`group inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
+                        currentStep === 1
+                          ? 'bg-[#1B362D] text-cream shadow-sm'
+                          : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      }`}
+                    >
+                      <span
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                          currentStep === 1
+                            ? 'bg-[#C88A55] text-forest-950'
+                            : 'bg-emerald-600 text-white'
+                        }`}
+                      >
+                        {currentStep === 2 ? (
+                          <Check className="h-3 w-3" />
+                        ) : (
+                          '1'
+                        )}
+                      </span>
+                      <span className="whitespace-nowrap">
+                        1. Stay &amp; Guest Details
+                      </span>
+                    </button>
+
+                    {/* Connector Track */}
+                    <div className="h-0.5 flex-1 min-w-[24px] max-w-[120px] overflow-hidden rounded-full bg-stone-200">
+                      <div
+                        className={`h-full rounded-full bg-[#C88A55] transition-all duration-300 ${
+                          currentStep === 2 ? 'w-full' : 'w-0'
+                        }`}
+                      />
+                    </div>
+
+                    {/* Step 2 Pill */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (currentStep === 1) {
+                          handleContinueToPayment();
+                        }
+                      }}
+                      disabled={currentStep === 2}
+                      className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
+                        currentStep === 2
+                          ? 'bg-[#1B362D] text-cream shadow-sm'
+                          : 'border border-stone-200 bg-white text-charcoal-muted hover:border-[#C88A55]/50 hover:text-forest'
+                      }`}
+                    >
+                      <span
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                          currentStep === 2
+                            ? 'bg-[#C88A55] text-forest-950'
+                            : 'bg-stone-200 text-stone-600'
+                        }`}
+                      >
+                        2
+                      </span>
+                      <span className="whitespace-nowrap">
+                        2. Review &amp; Payment
+                      </span>
+                    </button>
+                  </div>
+
+                  <span className="hidden rounded-full border border-stone-200 bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/75 sm:inline-flex">
+                    Step {currentStep} of 2
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Scrollable Modal Content */}
-            <div className="overflow-y-auto p-6 lg:p-8">
-              {confirmedBooking && selectedCabana ? (
-                /* ===================== CONFIRMATION SCREEN ===================== */
+            <div ref={modalScrollRef} className="overflow-y-auto p-6 lg:p-8">
+              {confirmedBooking && (confirmedMeta || selectedCabana) ? (
+                /* ===================== CONFIRMATION RECEIPT SCREEN ===================== */
                 <motion.div
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="mx-auto max-w-2xl py-4 text-center"
                 >
-                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 shadow-sm">
                     <CheckCircle2 className="h-9 w-9" />
                   </div>
 
-                  <p className="mt-4 text-xs font-semibold uppercase tracking-[0.22em] text-terracotta-600">
-                    Pending Host Confirmation
-                  </p>
-                  <h3 className="mt-2 font-serif text-3xl font-medium text-forest sm:text-4xl">
+                  {isPaidOnlineConfirmation ? (
+                    <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-800">
+                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                      RESERVATION CONFIRMED &amp; PAID
+                    </div>
+                  ) : (
+                    <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-terracotta/30 bg-terracotta-50 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-terracotta-700">
+                      <Clock className="h-3.5 w-3.5 text-terracotta-600" />
+                      RESERVATION HOLD &bull; PAY ON ARRIVAL
+                    </div>
+                  )}
+
+                  <h3 className="mt-3 font-serif text-3xl font-medium text-forest sm:text-4xl">
                     Ayubowan, {confirmedBooking.guestName}!
                   </h3>
-                  <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-charcoal-muted">
-                    We have saved your reservation request for{' '}
-                    <strong className="text-forest">
-                      {selectedCabana.name}
-                    </strong>
-                    . Our Sigiriya host will review and confirm your stay within
-                    2 hours.
+                  <p className="mx-auto mt-2.5 max-w-lg text-sm leading-relaxed text-charcoal-muted">
+                    {isPaidOnlineConfirmation ? (
+                      <>
+                        Your stay at{' '}
+                        <strong className="text-forest">
+                          {confirmedMeta?.cabanaName || selectedCabana?.name}
+                        </strong>{' '}
+                        is instantly confirmed and your dates are now locked on
+                        our sanctuary calendar.
+                      </>
+                    ) : (
+                      <>
+                        We have placed a reservation hold for{' '}
+                        <strong className="text-forest">
+                          {confirmedMeta?.cabanaName || selectedCabana?.name}
+                        </strong>
+                        . Our Sigiriya host will send your arrival &amp; bank
+                        transfer details to{' '}
+                        <span className="font-medium text-forest">
+                          {confirmedBooking.guestEmail}
+                        </span>{' '}
+                        within 2 hours.
+                      </>
+                    )}
                   </p>
 
-                  {/* Booking Reference Pill */}
-                  <div className="mt-6 inline-flex items-center gap-3 rounded-2xl border border-gold/40 bg-white px-5 py-3 shadow-luxury-sm">
-                    <div className="text-left">
-                      <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-charcoal-muted">
-                        Booking Reference ID
-                      </span>
-                      <span className="font-mono text-lg font-bold tracking-wider text-forest">
-                        {bookingReferenceId}
-                      </span>
+                  {/* Booking Reference & Transaction ID Strip */}
+                  <div className="mt-6 flex flex-wrap items-stretch justify-center gap-3">
+                    <div className="inline-flex items-center gap-3 rounded-2xl border border-gold/40 bg-white px-5 py-3 shadow-luxury-sm">
+                      <div className="text-left">
+                        <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-charcoal-muted">
+                          Booking Reference ID
+                        </span>
+                        <span className="font-mono text-lg font-bold tracking-wider text-forest">
+                          {bookingReferenceId}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyRef()}
+                        className="inline-flex items-center gap-1 rounded-full border border-forest/15 bg-cream px-3 py-1.5 text-xs font-semibold text-forest hover:bg-cream-soft"
+                      >
+                        {copiedRef ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Copy
+                          </>
+                        )}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyRef()}
-                      className="inline-flex items-center gap-1 rounded-full border border-forest/15 bg-cream px-3 py-1.5 text-xs font-semibold text-forest hover:bg-cream-soft"
-                    >
-                      {copiedRef ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-600" />
-                          Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" />
-                          Copy
-                        </>
-                      )}
-                    </button>
+
+                    {confirmedBooking.transactionId && (
+                      <div className="inline-flex flex-col justify-center rounded-2xl border border-emerald-200 bg-emerald-50/70 px-5 py-3 text-left shadow-luxury-sm">
+                        <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-700">
+                          Transaction ID
+                        </span>
+                        <span className="font-mono text-sm font-bold tracking-wide text-emerald-900">
+                          {confirmedBooking.transactionId}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Itemized Confirmation Card */}
-                  <div className="mt-7 rounded-2xl border border-stone-200/80 bg-white p-5 text-left text-sm shadow-luxury-sm">
-                    <div className="grid gap-3 border-b border-stone-200/70 pb-4 sm:grid-cols-2">
+                  {/* Itemized Receipt Card */}
+                  <div className="mt-6 rounded-2xl border border-stone-200/80 bg-white p-5 text-left text-sm shadow-luxury-sm sm:p-6">
+                    <div className="grid gap-4 border-b border-stone-200/70 pb-4 sm:grid-cols-2">
                       <div>
                         <span className="text-[11px] uppercase tracking-wider text-charcoal-muted">
                           Cabana
                         </span>
                         <p className="font-semibold text-forest">
-                          {selectedCabana.name}
+                          {confirmedMeta?.cabanaName || selectedCabana?.name}
                         </p>
                       </div>
                       <div>
                         <span className="text-[11px] uppercase tracking-wider text-charcoal-muted">
-                          Dates ({nights} {nights === 1 ? 'night' : 'nights'})
+                          Dates ({confirmedMeta?.nights ?? nights}{' '}
+                          {(confirmedMeta?.nights ?? nights) === 1
+                            ? 'night'
+                            : 'nights'}
+                          )
                         </span>
                         <p className="font-semibold text-forest">
-                          {formatReadableDate(checkIn)} →{' '}
-                          {formatReadableDate(checkOut)}
+                          {formatReadableDate(confirmedMeta?.checkIn || checkIn)}{' '}
+                          →{' '}
+                          {formatReadableDate(
+                            confirmedMeta?.checkOut || checkOut
+                          )}
                         </p>
                         <p className="mt-0.5 text-[11px] text-charcoal-muted">
-                          In: {confirmedBooking.checkInTime || checkInTime}
+                          In:{' '}
+                          {confirmedBooking.checkInTime ||
+                            confirmedMeta?.checkInTime ||
+                            DEFAULT_CHECK_IN_TIME}
                         </p>
                         <p className="text-[11px] text-charcoal-muted">
-                          Out: {confirmedBooking.checkOutTime || checkOutTime}
+                          Out:{' '}
+                          {confirmedBooking.checkOutTime ||
+                            confirmedMeta?.checkOutTime ||
+                            DEFAULT_CHECK_OUT_TIME}
                         </p>
                       </div>
                       <div>
@@ -891,48 +1387,70 @@ export function BookingModal() {
                           Guests
                         </span>
                         <p className="font-semibold text-forest">
-                          {confirmedBooking.adults} Adults
+                          {confirmedBooking.adults}{' '}
+                          {confirmedBooking.adults === 1 ? 'Adult' : 'Adults'}
                           {confirmedBooking.children > 0
-                            ? `, ${confirmedBooking.children} Children`
+                            ? `, ${confirmedBooking.children} ${
+                                confirmedBooking.children === 1
+                                  ? 'Child'
+                                  : 'Children'
+                              }`
                             : ''}
                         </p>
                       </div>
                       <div>
                         <span className="text-[11px] uppercase tracking-wider text-charcoal-muted">
-                          Status
+                          Payment Summary
                         </span>
-                        <p className="font-semibold text-terracotta-600">
-                          {confirmedBooking.status}
-                        </p>
+                        {isPaidOnlineConfirmation ? (
+                          <p className="mt-0.5 inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                            <CreditCard className="h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              Paid via{' '}
+                              {confirmedMeta?.cardBrand ||
+                                confirmedBooking.cardBrand ||
+                                'Card'}{' '}
+                              &bull;&bull;&bull;&bull;{' '}
+                              {confirmedMeta?.cardLast4 ||
+                                confirmedBooking.cardLast4 ||
+                                '****'}
+                            </span>
+                          </p>
+                        ) : (
+                          <p className="mt-0.5 inline-flex items-center gap-1.5 font-semibold text-terracotta-700">
+                            <Banknote className="h-3.5 w-3.5 shrink-0" />
+                            <span>Pay on Arrival / Bank Transfer</span>
+                          </p>
+                        )}
                       </div>
                     </div>
 
-                    {(hasEarlyCheckInFee ||
-                      hasLateCheckOutFee ||
+                    {(confirmedMeta?.hasEarlyFee ||
+                      confirmedMeta?.hasLateFee ||
                       confirmedBooking.addOns.length > 0) && (
                       <div className="border-b border-stone-200/70 py-3">
                         <span className="text-[11px] uppercase tracking-wider text-charcoal-muted">
                           Extras &amp; Timing Fees
                         </span>
                         <ul className="mt-1.5 space-y-1 text-xs text-forest">
-                          {hasEarlyCheckInFee && (
+                          {confirmedMeta?.hasEarlyFee && (
                             <li className="flex justify-between gap-2">
                               <span>Early Check-in (Before 11:00 AM)</span>
                               <span className="font-medium">
                                 {formatPrice(
                                   EARLY_CHECK_IN_FEE_USD,
-                                  earlyCheckInFeeLkr
+                                  confirmedMeta.earlyFeeLkr
                                 )}
                               </span>
                             </li>
                           )}
-                          {hasLateCheckOutFee && (
+                          {confirmedMeta?.hasLateFee && (
                             <li className="flex justify-between gap-2">
                               <span>Late Check-out (After 2:00 PM)</span>
                               <span className="font-medium">
                                 {formatPrice(
                                   LATE_CHECK_OUT_FEE_USD,
-                                  lateCheckOutFeeLkr
+                                  confirmedMeta.lateFeeLkr
                                 )}
                               </span>
                             </li>
@@ -953,42 +1471,70 @@ export function BookingModal() {
                     )}
 
                     <div className="flex items-center justify-between gap-3 pt-4">
-                      <span className="font-semibold text-forest">
-                        Total Estimated Amount
-                      </span>
-                      <span className="shrink-0 whitespace-nowrap font-serif text-2xl font-semibold text-forest">
-                        {formatPrice(confirmedBooking.totalUSD)}
+                      <div>
+                        <span className="font-semibold text-forest">
+                          {isPaidOnlineConfirmation
+                            ? 'Total Paid'
+                            : 'Total Estimated Amount'}
+                        </span>
+                        <p className="text-[11px] text-charcoal-muted">
+                          Complimentary morning Ceylon bed tea &amp; free
+                          private parking included
+                        </p>
+                      </div>
+                      <span className="shrink-0 whitespace-nowrap font-serif text-2xl font-semibold text-forest sm:text-3xl">
+                        {formatPrice(
+                          confirmedBooking.totalUSD,
+                          confirmedBooking.totalLKR > 0
+                            ? confirmedBooking.totalLKR
+                            : undefined
+                        )}
                       </span>
                     </div>
                   </div>
 
-                  {/* Next Steps */}
+                  {/* Confirmation Notice */}
                   <div className="mt-5 rounded-2xl border border-stone-200/80 bg-cream-soft px-5 py-4 text-left text-xs leading-relaxed text-charcoal-muted">
-                    <strong className="text-forest">Next Steps:</strong> No
-                    payment is charged today. Our team will verify your dates
-                    and send confirmation details to{' '}
-                    <span className="font-medium text-forest">
-                      {confirmedBooking.guestEmail}
-                    </span>{' '}
-                    and WhatsApp. Want instant confirmation? Message us below
-                    with your reference ID.
+                    {isPaidOnlineConfirmation ? (
+                      <>
+                        <strong className="text-forest">
+                          Receipt &amp; Arrival Details:
+                        </strong>{' '}
+                        Keep your Booking Reference{' '}
+                        <span className="font-mono font-semibold text-forest">
+                          {bookingReferenceId}
+                        </span>{' '}
+                        for smooth check-in at Sigiriya Sanctuary Road,
+                        Kimbissa. A copy of your confirmation is registered
+                        under{' '}
+                        <span className="font-medium text-forest">
+                          {confirmedBooking.guestEmail}
+                        </span>
+                        .
+                      </>
+                    ) : (
+                      <>
+                        <strong className="text-forest">Next Steps:</strong> No
+                        online card charge was made today. Our team will review
+                        your reservation hold and email confirmation &amp;
+                        settlement instructions to{' '}
+                        <span className="font-medium text-forest">
+                          {confirmedBooking.guestEmail}
+                        </span>
+                        .
+                      </>
+                    )}
                   </div>
 
                   <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-                    <a
-                      href={buildWhatsAppUrl(
-                        settings.whatsappNumber,
-                        `Ayubowan! I have submitted Booking Reference *${bookingReferenceId}* for *${selectedCabana.name}* (${checkIn} to ${checkOut}, ${nights} nights, Total: ${formatPrice(
-                          confirmedBooking.totalUSD
-                        )}). Looking forward to confirmation!`
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
+                      onClick={handlePrintReceipt}
                       className="btn-primary"
                     >
-                      <MessageCircle className="h-4 w-4 text-gold-light" />
-                      Send Reference via WhatsApp
-                    </a>
+                      <Printer className="h-4 w-4 text-gold-light" />
+                      Download / Print Receipt
+                    </button>
                     <button
                       type="button"
                       onClick={closeBookingModal}
@@ -1029,581 +1575,1096 @@ export function BookingModal() {
                   </a>
                 </div>
               ) : (
-                /* ===================== BALANCED 2-COLUMN LUXURY FORM ===================== */
-                <form
-                  onSubmit={handleConfirmBooking}
-                  noValidate
-                  className="grid gap-6 lg:grid-cols-12 lg:gap-8"
-                >
-                  {/* LEFT COLUMN: Stay Configuration (Cabana, Dates, Guests, Dynamic Add-ons) */}
-                  <div className="space-y-5 lg:col-span-6">
-                    {/* Selected Sanctuary */}
-                    <div>
-                      <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
-                        Your Sanctuary
-                      </span>
+                /* ===================== 2-STEP BALANCED LUXURY CHECKOUT ===================== */
+                <form onSubmit={handleConfirmBooking} noValidate>
+                  <AnimatePresence mode="wait" initial={false}>
+                    {currentStep === 1 ? (
+                      /* --------------------- STEP 1: STAY & GUEST DETAILS --------------------- */
+                      <motion.div
+                        key="checkout-step-1"
+                        initial={{ opacity: 0, x: -16 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: -16 }}
+                        transition={{ duration: 0.22, ease: 'easeOut' }}
+                        className="grid gap-6 lg:grid-cols-12 lg:gap-8"
+                      >
+                        {/* LEFT COLUMN: Your Sanctuary, Stay Dates & Times, Guests, Optional Add-ons */}
+                        <div className="space-y-5 lg:col-span-6">
+                          {/* Selected Sanctuary */}
+                          <div>
+                            <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
+                              Your Sanctuary
+                            </span>
 
-                      {availableCabanas.length > 1 ? (
-                        <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
-                          {availableCabanas.map((cabana) => {
-                            const active = cabana._id === selectedCabana?._id;
-                            return (
-                              <button
-                                key={cabana._id}
-                                type="button"
-                                onClick={() => setSelectedCabanaId(cabana._id)}
-                                className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition-all ${
-                                  active
-                                    ? 'border-[#1B362D] bg-[#1B362D] text-cream shadow-luxury-sm'
-                                    : 'border-stone-200/80 bg-white text-forest hover:border-[#C88A55]/50'
-                                }`}
-                              >
-                                <div className="h-14 w-16 shrink-0 overflow-hidden rounded-xl bg-cream-deep">
-                                  <SmartImage
-                                    src={getPrimaryCabanaImage(cabana)}
-                                    alt={cabana.name}
-                                    loading="eager"
-                                    className="h-full w-full object-cover"
-                                  />
+                            {availableCabanas.length > 1 ? (
+                              <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+                                {availableCabanas.map((cabana) => {
+                                  const active =
+                                    cabana._id === selectedCabana?._id;
+                                  return (
+                                    <button
+                                      key={cabana._id}
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedCabanaId(cabana._id)
+                                      }
+                                      className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition-all ${
+                                        active
+                                          ? 'border-[#1B362D] bg-[#1B362D] text-cream shadow-luxury-sm'
+                                          : 'border-stone-200/80 bg-white text-forest hover:border-[#C88A55]/50'
+                                      }`}
+                                    >
+                                      <div className="h-14 w-16 shrink-0 overflow-hidden rounded-xl bg-cream-deep">
+                                        <SmartImage
+                                          src={getPrimaryCabanaImage(cabana)}
+                                          alt={cabana.name}
+                                          loading="eager"
+                                          className="h-full w-full object-cover"
+                                        />
+                                      </div>
+                                      <div className="min-w-0 flex-1">
+                                        <p className="truncate font-serif text-base font-semibold">
+                                          {cabana.name}
+                                        </p>
+                                        <p
+                                          className={`text-xs ${
+                                            active
+                                              ? 'text-gold-light'
+                                              : 'text-terracotta-700'
+                                          }`}
+                                        >
+                                          {formatPrice(cabana.priceUSD)} / night
+                                        </p>
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              selectedCabana && (
+                                <div className="mt-2.5 flex items-center gap-4 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-luxury-sm">
+                                  <div className="h-20 w-24 shrink-0 overflow-hidden rounded-xl bg-cream-deep">
+                                    <SmartImage
+                                      src={getPrimaryCabanaImage(
+                                        selectedCabana
+                                      )}
+                                      alt={selectedCabana.name}
+                                      loading="eager"
+                                      className="h-full w-full object-cover"
+                                    />
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                        Available
+                                      </span>
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-charcoal-muted">
+                                        <Users className="h-3 w-3 text-[#C88A55]" />
+                                        Max {selectedCabana.maxGuests} Guests
+                                      </span>
+                                    </div>
+                                    <p className="mt-1 truncate font-serif text-xl font-semibold text-forest">
+                                      {selectedCabana.name}
+                                    </p>
+                                    <p className="mt-0.5 text-xs font-medium text-terracotta-700">
+                                      <span className="whitespace-nowrap font-semibold">
+                                        {formatPrice(selectedCabana.priceUSD)} /
+                                        night
+                                      </span>{' '}
+                                      &middot; Room Only &bull; Complimentary
+                                      Ceylon Bed Tea
+                                    </p>
+                                  </div>
                                 </div>
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate font-serif text-base font-semibold">
-                                    {cabana.name}
-                                  </p>
-                                  <p
-                                    className={`text-xs ${
-                                      active
-                                        ? 'text-gold-light'
-                                        : 'text-terracotta-700'
-                                    }`}
+                              )
+                            )}
+                          </div>
+
+                          {/* Stay Dates */}
+                          <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-luxury-sm">
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
+                                Stay Dates
+                              </span>
+                              <div className="flex items-center gap-2">
+                                {isLoadingDates && (
+                                  <span className="inline-flex items-center gap-1.5 text-[11px] text-charcoal-muted">
+                                    <Loader2 className="h-3 w-3 animate-spin text-terracotta" />
+                                    Syncing...
+                                  </span>
+                                )}
+                                {nights > 0 && !hasOverlap && !isPastCheckIn && (
+                                  <span className="rounded-full bg-[#1B362D]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#1B362D]">
+                                    {nights} {nights === 1 ? 'Night' : 'Nights'}
+                                  </span>
+                                )}
+                                {(checkIn || checkOut) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCheckIn('');
+                                      setCheckOut('');
+                                      setCheckInTime(DEFAULT_CHECK_IN_TIME);
+                                      setCheckOutTime(DEFAULT_CHECK_OUT_TIME);
+                                      setFormError(null);
+                                      setOpenPicker(null);
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold text-terracotta-700 transition-colors hover:bg-terracotta-50"
                                   >
-                                    {formatPrice(cabana.priceUSD)} / night
-                                  </p>
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        selectedCabana && (
-                          <div className="mt-2.5 flex items-center gap-4 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-luxury-sm">
-                            <div className="h-20 w-24 shrink-0 overflow-hidden rounded-xl bg-cream-deep">
-                              <SmartImage
-                                src={getPrimaryCabanaImage(selectedCabana)}
-                                alt={selectedCabana.name}
-                                loading="eager"
-                                className="h-full w-full object-cover"
+                                    <RotateCcw className="h-3 w-3" />
+                                    Clear
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <LuxuryDatePicker
+                                id="booking-check-in"
+                                label="Check-in"
+                                placeholder="Select check-in"
+                                value={checkIn}
+                                onChange={handleModalCheckInChange}
+                                minDate={todayStr}
+                                disabledDates={blockedDates}
+                                rangeStart={checkIn}
+                                rangeEnd={checkOut}
+                                mode="checkIn"
+                                variant="modal"
+                                isLoadingDates={isLoadingDates}
+                                error={isPastCheckIn || hasOverlap}
+                                showLegend
+                                isOpen={openPicker === 'checkIn'}
+                                onOpenChange={(open) =>
+                                  setOpenPicker((prev) =>
+                                    open
+                                      ? 'checkIn'
+                                      : prev === 'checkIn'
+                                        ? null
+                                        : prev
+                                  )
+                                }
+                              />
+
+                              <LuxuryDatePicker
+                                id="booking-check-out"
+                                label="Check-out"
+                                placeholder="Select check-out"
+                                value={checkOut}
+                                onChange={handleModalCheckOutChange}
+                                minDate={checkIn || todayStr}
+                                disabledDates={blockedDates}
+                                rangeStart={checkIn}
+                                rangeEnd={checkOut}
+                                mode="checkOut"
+                                variant="modal"
+                                isLoadingDates={isLoadingDates}
+                                error={hasOverlap}
+                                showLegend
+                                isOpen={openPicker === 'checkOut'}
+                                onOpenChange={(open) =>
+                                  setOpenPicker((prev) =>
+                                    open
+                                      ? 'checkOut'
+                                      : prev === 'checkOut'
+                                        ? null
+                                        : prev
+                                  )
+                                }
                               />
                             </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                  Available
-                                </span>
-                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-charcoal-muted">
-                                  <Users className="h-3 w-3 text-[#C88A55]" />
-                                  Max {selectedCabana.maxGuests} Guests
+
+                            <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+                              <LuxurySelect
+                                id="booking-check-in-time"
+                                label="Expected Check-in Time"
+                                labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
+                                icon={Clock}
+                                variant="field"
+                                value={checkInTime}
+                                options={checkInTimeOptions}
+                                onChange={setCheckInTime}
+                              />
+
+                              <LuxurySelect
+                                id="booking-check-out-time"
+                                label="Expected Check-out Time"
+                                labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
+                                icon={Clock}
+                                variant="field"
+                                value={checkOutTime}
+                                options={checkOutTimeOptions}
+                                onChange={setCheckOutTime}
+                              />
+                            </div>
+
+                            <p className="mt-3 text-[11px] leading-relaxed text-charcoal-muted">
+                              Standard Check-in: 2:00 PM &bull; Check-out: 11:00
+                              AM. Early check-in &amp; late check-out are
+                              complimentary subject to availability, or can be
+                              guaranteed in advance.
+                            </p>
+
+                            {hasFlexibleTimeRequest && (
+                              <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-[#C88A55]/35 bg-[#C88A55]/10 px-3.5 py-2.5 text-xs font-medium text-[#74472B]">
+                                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B0703E]" />
+                                <span>
+                                  {hasEarlyCheckInFee || hasLateCheckOutFee
+                                    ? `Your guaranteed ${
+                                        hasEarlyCheckInFee && hasLateCheckOutFee
+                                          ? 'Early Check-in & Late Check-out fees are'
+                                          : hasEarlyCheckInFee
+                                            ? 'Early Check-in fee is'
+                                            : 'Late Check-out fee is'
+                                      } included in your estimated total.`
+                                    : 'Our host will confirm complimentary early/late availability via email.'}
                                 </span>
                               </div>
-                              <p className="mt-1 truncate font-serif text-xl font-semibold text-forest">
-                                {selectedCabana.name}
-                              </p>
-                              <p className="mt-0.5 text-xs font-medium text-terracotta-700">
-                                <span className="whitespace-nowrap font-semibold">
-                                  {formatPrice(selectedCabana.priceUSD)} / night
-                                </span>{' '}
-                                &middot; Room Only &bull; Complimentary Ceylon
-                                Bed Tea
+                            )}
+
+                            {(hasOverlap || isPastCheckIn) && (
+                              <div className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                                <span>
+                                  {isPastCheckIn
+                                    ? 'Your selected Check-in date is in the past. Please choose upcoming dates.'
+                                    : 'Your selected range overlaps an already booked date. Please choose open dates.'}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Guests (Adults & Children) */}
+                          <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-luxury-sm">
+                            <div className="mb-3 flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
+                                Guests
+                              </span>
+                              {selectedCabana && (
+                                <span className="text-[11px] text-charcoal-muted">
+                                  Up to {selectedCabana.maxGuests} guests
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                              <LuxurySelect
+                                id="booking-adults"
+                                label="Adults"
+                                labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
+                                variant="field"
+                                value={adults}
+                                options={adultOptions}
+                                onChange={setAdults}
+                              />
+
+                              <LuxurySelect
+                                id="booking-children"
+                                label="Children"
+                                labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
+                                variant="field"
+                                value={children}
+                                options={childOptions}
+                                onChange={setChildren}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Optional Experiences & Add-ons — Only rendered when active items exist in Admin */}
+                          {bookableAddOns.length > 0 && (
+                            <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-luxury-sm">
+                              <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
+                                Optional Experiences &amp; Add-ons
+                              </span>
+
+                              <div className="mt-3 space-y-2.5">
+                                {bookableAddOns.map((addon) => {
+                                  const Icon =
+                                    EXPERIENCE_ICON_MAP[addon.icon] ?? Sparkles;
+                                  const checked = selectedAddOnIds.includes(
+                                    addon._id
+                                  );
+                                  const priceLKR = convertUsdToLkr(
+                                    addon.priceUSD
+                                  );
+
+                                  return (
+                                    <label
+                                      key={addon._id}
+                                      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-all ${
+                                        checked
+                                          ? 'border-[#C88A55] bg-[#FAF8F5] shadow-sm'
+                                          : 'border-stone-200/80 bg-white hover:border-[#C88A55]/45'
+                                      }`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => toggleAddOn(addon._id)}
+                                        className="mt-1 h-4 w-4 rounded border-forest/30 text-forest accent-forest focus:ring-terracotta"
+                                      />
+                                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cream text-terracotta-600">
+                                        <Icon className="h-4 w-4" />
+                                      </div>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                          <span className="text-sm font-semibold text-forest">
+                                            {addon.name}
+                                          </span>
+                                          <span className="text-xs font-semibold text-terracotta-700">
+                                            +
+                                            {formatPrice(
+                                              addon.priceUSD,
+                                              priceLKR
+                                            )}
+                                          </span>
+                                        </div>
+                                        {addon.description && (
+                                          <p className="mt-0.5 text-xs text-charcoal-muted">
+                                            {addon.description}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* RIGHT COLUMN: Guest Details Form + Compact Mini-Summary & Continue CTA */}
+                        <div className="flex flex-col justify-between gap-5 lg:col-span-6">
+                          {/* Guest Details Form */}
+                          <div className="flex-1 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-luxury-sm sm:p-6">
+                            <h3 className="text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
+                              Guest Details
+                            </h3>
+                            <p className="mt-1 text-xs text-charcoal-muted">
+                              Your booking confirmation and receipt will be
+                              issued under these contact details.
+                            </p>
+
+                            <div className="mt-5 space-y-4">
+                              <label className="block">
+                                <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                  Full Name *
+                                </span>
+                                <input
+                                  type="text"
+                                  required
+                                  value={guestName}
+                                  onChange={(e) => setGuestName(e.target.value)}
+                                  placeholder="e.g., Dilshan Fernando"
+                                  className="mt-1.5 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2.5 text-sm text-forest transition-colors focus:border-[#C88A55] focus:bg-white focus:outline-none"
+                                />
+                              </label>
+
+                              <div className="grid gap-4 sm:grid-cols-2">
+                                <label className="block">
+                                  <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                    Email Address *
+                                  </span>
+                                  <input
+                                    type="email"
+                                    required
+                                    value={guestEmail}
+                                    onChange={(e) =>
+                                      setGuestEmail(e.target.value)
+                                    }
+                                    placeholder="you@example.com"
+                                    className="mt-1.5 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2.5 text-sm text-forest transition-colors focus:border-[#C88A55] focus:bg-white focus:outline-none"
+                                  />
+                                </label>
+
+                                <label className="block">
+                                  <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                    WhatsApp / Phone *
+                                  </span>
+                                  <input
+                                    type="tel"
+                                    required
+                                    value={guestPhone}
+                                    onChange={(e) =>
+                                      setGuestPhone(e.target.value)
+                                    }
+                                    placeholder="+94 77 123 4567"
+                                    className="mt-1.5 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2.5 text-sm text-forest transition-colors focus:border-[#C88A55] focus:bg-white focus:outline-none"
+                                  />
+                                </label>
+                              </div>
+
+                              <label className="block">
+                                <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                  Special Requests
+                                </span>
+                                <textarea
+                                  rows={4}
+                                  value={notes}
+                                  onChange={(e) => setNotes(e.target.value)}
+                                  placeholder="Arrival notes, dietary preferences, honeymoon setup, or special occasion..."
+                                  className="mt-1.5 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2.5 text-sm text-forest transition-colors focus:border-[#C88A55] focus:bg-white focus:outline-none"
+                                />
+                              </label>
+                            </div>
+                          </div>
+
+                          {/* Compact Mini-Summary Bar & Continue to Payment CTA */}
+                          <div className="rounded-2xl border border-gold/30 bg-[#1B362D] p-5 text-cream shadow-luxury sm:p-6">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <div>
+                                <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-gold-light">
+                                  Estimated Stay Total ({currency})
+                                </span>
+                                <p className="mt-1 text-xs text-cream/80">
+                                  {nights > 0 ? (
+                                    <>
+                                      {nights}{' '}
+                                      {nights === 1 ? 'Night' : 'Nights'}
+                                      {checkIn && checkOut
+                                        ? ` · ${formatReadableDate(checkIn)} – ${formatReadableDate(checkOut)}`
+                                        : ''}
+                                    </>
+                                  ) : (
+                                    'Select check-in & check-out dates'
+                                  )}
+                                </p>
+                              </div>
+
+                              {nights > 0 ? (
+                                (() => {
+                                  const totalParts = getPriceParts(
+                                    totalUSD,
+                                    totalLKR
+                                  );
+                                  return (
+                                    <span className="inline-flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
+                                      {currency === 'LKR' ? (
+                                        <>
+                                          <span className="text-sm font-medium text-gold-light/85">
+                                            {totalParts.prefix}
+                                          </span>
+                                          <span className="font-serif text-2xl font-semibold text-gold-light sm:text-3xl">
+                                            {totalParts.amount}
+                                          </span>
+                                        </>
+                                      ) : (
+                                        <span className="font-serif text-3xl font-semibold text-gold-light">
+                                          {totalParts.prefix}
+                                          {totalParts.amount}
+                                        </span>
+                                      )}
+                                    </span>
+                                  );
+                                })()
+                              ) : (
+                                <span className="font-serif text-3xl font-semibold text-gold-light">
+                                  —
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-3 text-[11px] text-gold-light/90">
+                              <span>
+                                Morning Ceylon bed tea &amp; private parking
+                              </span>
+                              <span className="font-medium">Complimentary</span>
+                            </div>
+
+                            {formError && (
+                              <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-300/40 bg-rose-950/60 px-3.5 py-2.5 text-xs text-rose-100">
+                                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
+                                <span>{formError}</span>
+                              </div>
+                            )}
+
+                            <button
+                              type="submit"
+                              disabled={
+                                nights < 1 || hasOverlap || isPastCheckIn
+                              }
+                              className="btn-terracotta group mt-5 w-full py-3.5 text-sm font-semibold shadow-gold-glow disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <span>Continue to Payment</span>
+                              <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
+                            </button>
+
+                            <p className="mt-3 text-center text-[11px] text-cream/65">
+                              Next step: Review itemized summary &amp; choose
+                              instant card payment or pay on arrival.
+                            </p>
+                          </div>
+                        </div>
+                      </motion.div>
+                    ) : (
+                      /* --------------------- STEP 2: REVIEW & SECURE PAYMENT --------------------- */
+                      <motion.div
+                        key="checkout-step-2"
+                        initial={{ opacity: 0, x: 16 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: 16 }}
+                        transition={{ duration: 0.22, ease: 'easeOut' }}
+                        className="grid gap-6 lg:grid-cols-12 lg:gap-8"
+                      >
+                        {/* LEFT COLUMN: Complete Reservation Summary & Price Breakdown + Edit Button */}
+                        <div className="flex flex-col justify-between gap-4 lg:col-span-6">
+                          <div className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-luxury-sm">
+                            {/* Summary Header & Cabana Preview */}
+                            <div className="border-b border-stone-200/70 p-5 sm:p-6">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
+                                  Reservation Summary
+                                </span>
+                                <span className="rounded-full bg-[#1B362D]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#1B362D]">
+                                  {nights} {nights === 1 ? 'Night' : 'Nights'}
+                                </span>
+                              </div>
+
+                              {selectedCabana && (
+                                <div className="mt-4 flex items-center gap-4">
+                                  <div className="h-20 w-24 shrink-0 overflow-hidden rounded-xl bg-cream-deep">
+                                    <SmartImage
+                                      src={getPrimaryCabanaImage(
+                                        selectedCabana
+                                      )}
+                                      alt={selectedCabana.name}
+                                      loading="eager"
+                                      className="h-full w-full object-cover"
+                                    />
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                      Available for Selected Dates
+                                    </span>
+                                    <h3 className="mt-1 truncate font-serif text-xl font-semibold text-forest">
+                                      {selectedCabana.name}
+                                    </h3>
+                                    <p className="mt-0.5 text-xs font-medium text-terracotta-700">
+                                      {formatPrice(
+                                        selectedCabana.priceUSD,
+                                        nightlyStayLKR
+                                      )}{' '}
+                                      / night
+                                    </p>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Dates, Times, Guests & Guest Contact Details */}
+                            <div className="space-y-4 border-b border-stone-200/70 p-5 text-xs sm:p-6">
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="rounded-xl border border-stone-200/70 bg-[#FAF8F5] p-3">
+                                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                    Check-in
+                                  </span>
+                                  <p className="mt-0.5 text-sm font-semibold text-forest">
+                                    {formatReadableDate(checkIn)}
+                                  </p>
+                                  <p className="mt-0.5 text-[11px] text-charcoal-muted">
+                                    {checkInTime}
+                                  </p>
+                                </div>
+                                <div className="rounded-xl border border-stone-200/70 bg-[#FAF8F5] p-3">
+                                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                    Check-out
+                                  </span>
+                                  <p className="mt-0.5 text-sm font-semibold text-forest">
+                                    {formatReadableDate(checkOut)}
+                                  </p>
+                                  <p className="mt-0.5 text-[11px] text-charcoal-muted">
+                                    {checkOutTime}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="space-y-2 rounded-xl border border-stone-200/70 bg-[#FAF8F5] p-3.5 text-forest">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="inline-flex items-center gap-1.5 text-charcoal-muted">
+                                    <Users className="h-3.5 w-3.5 text-[#C88A55]" />
+                                    Guests
+                                  </span>
+                                  <span className="font-semibold">
+                                    {adults}{' '}
+                                    {adults === 1 ? 'Adult' : 'Adults'}
+                                    {children > 0
+                                      ? `, ${children} ${
+                                          children === 1 ? 'Child' : 'Children'
+                                        }`
+                                      : ''}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="inline-flex items-center gap-1.5 text-charcoal-muted">
+                                    <User className="h-3.5 w-3.5 text-[#C88A55]" />
+                                    Guest
+                                  </span>
+                                  <span className="truncate font-semibold">
+                                    {guestName}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="inline-flex items-center gap-1.5 text-charcoal-muted">
+                                    <Mail className="h-3.5 w-3.5 text-[#C88A55]" />
+                                    Email
+                                  </span>
+                                  <span className="truncate font-medium">
+                                    {guestEmail}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="inline-flex items-center gap-1.5 text-charcoal-muted">
+                                    <Phone className="h-3.5 w-3.5 text-[#C88A55]" />
+                                    Phone
+                                  </span>
+                                  <span className="font-medium">
+                                    {guestPhone}
+                                  </span>
+                                </div>
+                                {notes.trim() && (
+                                  <div className="border-t border-stone-200/80 pt-2 text-[11px] text-charcoal-muted">
+                                    <span className="font-semibold text-forest">
+                                      Special Requests:
+                                    </span>{' '}
+                                    {notes.trim()}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Itemized Price Breakdown */}
+                            <div className="bg-[#FAF8F5]/70 p-5 sm:p-6">
+                              <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
+                                Price Breakdown ({currency})
+                              </span>
+
+                              <div className="mt-3.5 space-y-2.5 text-sm">
+                                {selectedCabana && nights > 0 && (
+                                  <div className="flex items-center justify-between gap-2 text-forest">
+                                    <span className="whitespace-nowrap">
+                                      {formatPrice(
+                                        selectedCabana.priceUSD,
+                                        nightlyStayLKR
+                                      )}{' '}
+                                      &times; {nights}{' '}
+                                      {nights === 1 ? 'night' : 'nights'}
+                                    </span>
+                                    <span className="shrink-0 whitespace-nowrap font-semibold">
+                                      {formatPrice(stayUSD, stayLKR)}
+                                    </span>
+                                  </div>
+                                )}
+
+                                {hasEarlyCheckInFee && (
+                                  <div className="flex items-start justify-between gap-3 text-xs text-forest/85">
+                                    <span className="leading-snug">
+                                      Early Check-in (Before 11:00 AM)
+                                    </span>
+                                    <span className="shrink-0 whitespace-nowrap font-semibold text-forest">
+                                      {formatPrice(
+                                        EARLY_CHECK_IN_FEE_USD,
+                                        earlyCheckInFeeLkr
+                                      )}
+                                    </span>
+                                  </div>
+                                )}
+
+                                {hasLateCheckOutFee && (
+                                  <div className="flex items-start justify-between gap-3 text-xs text-forest/85">
+                                    <span className="leading-snug">
+                                      Late Check-out (After 2:00 PM)
+                                    </span>
+                                    <span className="shrink-0 whitespace-nowrap font-semibold text-forest">
+                                      {formatPrice(
+                                        LATE_CHECK_OUT_FEE_USD,
+                                        lateCheckOutFeeLkr
+                                      )}
+                                    </span>
+                                  </div>
+                                )}
+
+                                {selectedAddOns.map((addon) => (
+                                  <div
+                                    key={addon.name}
+                                    className="flex items-start justify-between gap-3 text-xs text-forest/85"
+                                  >
+                                    <span className="leading-snug">
+                                      {addon.name}
+                                    </span>
+                                    <span className="shrink-0 whitespace-nowrap font-semibold text-forest">
+                                      {formatPrice(
+                                        addon.priceUSD,
+                                        addon.priceLKR
+                                      )}
+                                    </span>
+                                  </div>
+                                ))}
+
+                                <div className="flex items-center justify-between border-t border-stone-200/80 pt-3 text-xs text-terracotta-700">
+                                  <span>
+                                    Morning Ceylon Bed Tea &amp; Private Parking
+                                  </span>
+                                  <span className="shrink-0 whitespace-nowrap font-semibold">
+                                    Complimentary
+                                  </span>
+                                </div>
+
+                                <div className="flex items-baseline justify-between gap-3 border-t border-forest/15 pt-3.5">
+                                  <span className="text-sm font-semibold text-forest">
+                                    Total Estimated Price
+                                  </span>
+                                  {(() => {
+                                    const totalParts = getPriceParts(
+                                      totalUSD,
+                                      totalLKR
+                                    );
+                                    return (
+                                      <span className="inline-flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
+                                        {currency === 'LKR' ? (
+                                          <>
+                                            <span className="text-base font-medium text-stone-600">
+                                              {totalParts.prefix}
+                                            </span>
+                                            <span className="font-serif text-2xl font-semibold text-[#1B362D] sm:text-3xl">
+                                              {totalParts.amount}
+                                            </span>
+                                          </>
+                                        ) : (
+                                          <span className="font-serif text-3xl font-semibold text-[#1B362D]">
+                                            {totalParts.prefix}
+                                            {totalParts.amount}
+                                          </span>
+                                        )}
+                                      </span>
+                                    );
+                                  })()}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Back to Step 1 Button */}
+                          <button
+                            type="button"
+                            onClick={handleBackToDetails}
+                            disabled={isSubmitting}
+                            className="inline-flex w-fit items-center gap-2 rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-semibold text-forest transition-colors hover:border-[#C88A55]/50 hover:text-terracotta-700 disabled:opacity-50"
+                          >
+                            <ArrowLeft className="h-3.5 w-3.5" />
+                            Edit Stay &amp; Guest Details
+                          </button>
+                        </div>
+
+                        {/* RIGHT COLUMN: Payment Method Selector & Secure Checkout CTA */}
+                        <div className="lg:col-span-6">
+                          <div className="flex h-full flex-col justify-between rounded-2xl border border-gold/30 bg-[#1B362D] p-5 text-cream shadow-luxury sm:p-6">
+                            <div>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-light">
+                                  Payment Method
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-300/90">
+                                  <ShieldCheck className="h-3.5 w-3.5" />
+                                  SSL Secured
+                                </span>
+                              </div>
+
+                              <div className="mt-3.5 space-y-3">
+                                {/* Option A (Default): Pay Online by Card */}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPaymentMethod('card');
+                                    setFormError(null);
+                                  }}
+                                  aria-pressed={paymentMethod === 'card'}
+                                  className={`flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-all ${
+                                    paymentMethod === 'card'
+                                      ? 'border-[#C88A55] bg-white/12 shadow-sm'
+                                      : 'border-white/15 bg-white/5 hover:border-white/30 hover:bg-white/10'
+                                  }`}
+                                >
+                                  <span
+                                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                      paymentMethod === 'card'
+                                        ? 'border-[#C88A55] bg-[#C88A55]'
+                                        : 'border-white/40'
+                                    }`}
+                                  >
+                                    {paymentMethod === 'card' && (
+                                      <span className="h-1.5 w-1.5 rounded-full bg-forest-950" />
+                                    )}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cream sm:text-sm">
+                                        <CreditCard className="h-4 w-4 text-gold-light" />
+                                        Pay Online by Card
+                                      </span>
+                                      <span className="rounded-full bg-emerald-400/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                                        Instant Confirmation
+                                      </span>
+                                    </div>
+                                    <p className="mt-1 text-[11px] leading-snug text-cream/70">
+                                      Lock your dates immediately with Visa,
+                                      Mastercard, or Amex.
+                                    </p>
+                                  </div>
+                                </button>
+
+                                {/* Inline PCI-Style Luxury Card Form */}
+                                <AnimatePresence initial={false}>
+                                  {paymentMethod === 'card' && (
+                                    <motion.div
+                                      initial={{ opacity: 0, height: 0 }}
+                                      animate={{ opacity: 1, height: 'auto' }}
+                                      exit={{ opacity: 0, height: 0 }}
+                                      transition={{
+                                        duration: 0.22,
+                                        ease: 'easeOut',
+                                      }}
+                                      className="overflow-hidden"
+                                    >
+                                      <div className="rounded-2xl border border-gold/30 bg-[#FAF8F5] p-4 text-forest shadow-inner">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/80">
+                                            <Lock className="h-3 w-3 text-[#B0703E]" />
+                                            Card Details
+                                          </span>
+                                          <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider">
+                                            <span
+                                              className={`rounded px-2 py-0.5 transition-colors ${
+                                                detectedCardBrand === 'Visa'
+                                                  ? 'bg-[#1A1F71] text-white shadow-sm'
+                                                  : 'border border-stone-200 bg-white text-stone-500'
+                                              }`}
+                                            >
+                                              VISA
+                                            </span>
+                                            <span
+                                              className={`rounded px-2 py-0.5 transition-colors ${
+                                                detectedCardBrand ===
+                                                'Mastercard'
+                                                  ? 'bg-[#EB001B] text-white shadow-sm'
+                                                  : 'border border-stone-200 bg-white text-stone-500'
+                                              }`}
+                                            >
+                                              MASTERCARD
+                                            </span>
+                                            {detectedCardBrand === 'Amex' && (
+                                              <span className="rounded bg-[#006FCF] px-2 py-0.5 text-white shadow-sm">
+                                                AMEX
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+
+                                        <div className="mt-3 space-y-3">
+                                          <label className="block">
+                                            <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                              Cardholder Name *
+                                            </span>
+                                            <input
+                                              type="text"
+                                              autoComplete="cc-name"
+                                              value={cardholderName}
+                                              onChange={(e) =>
+                                                setCardholderName(
+                                                  e.target.value
+                                                )
+                                              }
+                                              placeholder={
+                                                guestName.trim() ||
+                                                'Dilshan Fernando'
+                                              }
+                                              className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
+                                            />
+                                          </label>
+
+                                          <label className="block">
+                                            <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                              Card Number *
+                                            </span>
+                                            <div className="relative mt-1">
+                                              <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                autoComplete="cc-number"
+                                                maxLength={19}
+                                                value={cardNumber}
+                                                onChange={(e) =>
+                                                  setCardNumber(
+                                                    formatCardNumberInput(
+                                                      e.target.value
+                                                    )
+                                                  )
+                                                }
+                                                placeholder="4242 4242 4242 4242"
+                                                className="w-full rounded-xl border border-stone-200 bg-white py-2 pl-3.5 pr-20 font-mono text-sm tracking-wider text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
+                                              />
+                                              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold uppercase tracking-wider text-terracotta-700">
+                                                {detectedCardBrand || 'Card'}
+                                              </span>
+                                            </div>
+                                          </label>
+
+                                          <div className="grid grid-cols-2 gap-3">
+                                            <label className="block">
+                                              <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                                Expiry (MM/YY) *
+                                              </span>
+                                              <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                autoComplete="cc-exp"
+                                                maxLength={5}
+                                                value={cardExpiry}
+                                                onChange={(e) =>
+                                                  setCardExpiry(
+                                                    formatCardExpiryInput(
+                                                      e.target.value
+                                                    )
+                                                  )
+                                                }
+                                                placeholder="12/28"
+                                                className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 font-mono text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
+                                              />
+                                            </label>
+
+                                            <label className="block">
+                                              <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                                CVC *
+                                              </span>
+                                              <input
+                                                type="password"
+                                                inputMode="numeric"
+                                                autoComplete="cc-csc"
+                                                maxLength={4}
+                                                value={cardCvc}
+                                                onChange={(e) =>
+                                                  setCardCvc(
+                                                    e.target.value
+                                                      .replace(/\D/g, '')
+                                                      .slice(0, 4)
+                                                  )
+                                                }
+                                                placeholder="•••"
+                                                className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 font-mono text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
+                                              />
+                                            </label>
+                                          </div>
+                                        </div>
+
+                                        <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-200/80 pt-2.5 text-[10px] text-charcoal-muted">
+                                          <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                                            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                                            256-bit SSL Encrypted Checkout
+                                          </span>
+                                          <span className="text-stone-500">
+                                            PCI-DSS Ready
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </motion.div>
+                                  )}
+                                </AnimatePresence>
+
+                                {/* Option B: Pay on Arrival / Bank Transfer */}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPaymentMethod('pay_at_property');
+                                    setFormError(null);
+                                  }}
+                                  aria-pressed={
+                                    paymentMethod === 'pay_at_property'
+                                  }
+                                  className={`flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-all ${
+                                    paymentMethod === 'pay_at_property'
+                                      ? 'border-[#C88A55] bg-white/12 shadow-sm'
+                                      : 'border-white/15 bg-white/5 hover:border-white/30 hover:bg-white/10'
+                                  }`}
+                                >
+                                  <span
+                                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                      paymentMethod === 'pay_at_property'
+                                        ? 'border-[#C88A55] bg-[#C88A55]'
+                                        : 'border-white/40'
+                                    }`}
+                                  >
+                                    {paymentMethod === 'pay_at_property' && (
+                                      <span className="h-1.5 w-1.5 rounded-full bg-forest-950" />
+                                    )}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cream sm:text-sm">
+                                        <Banknote className="h-4 w-4 text-gold-light" />
+                                        Pay on Arrival / Bank Transfer
+                                      </span>
+                                      <span className="rounded-full bg-white/12 px-2 py-0.5 text-[10px] font-semibold text-gold-light">
+                                        Hold Reservation
+                                      </span>
+                                    </div>
+                                    <p className="mt-1 text-[11px] leading-snug text-cream/70">
+                                      Reserve now without paying online; settle
+                                      upon arrival or via bank transfer.
+                                    </p>
+                                  </div>
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Validation Error Alert & Final Checkout CTA */}
+                            <div className="mt-5">
+                              {formError && (
+                                <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-300/40 bg-rose-950/60 px-3.5 py-2.5 text-xs text-rose-100">
+                                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
+                                  <span>{formError}</span>
+                                </div>
+                              )}
+
+                              <button
+                                type="submit"
+                                disabled={
+                                  isSubmitting ||
+                                  nights < 1 ||
+                                  hasOverlap ||
+                                  isPastCheckIn
+                                }
+                                className="btn-terracotta w-full py-3.5 text-sm font-semibold shadow-gold-glow disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {isSubmitting ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : paymentMethod === 'card' ? (
+                                  <Lock className="h-4 w-4" />
+                                ) : (
+                                  <CalendarCheck className="h-4 w-4" />
+                                )}
+                                {isSubmitting
+                                  ? paymentMethod === 'card'
+                                    ? 'Processing Secure Payment...'
+                                    : 'Confirming Reservation...'
+                                  : paymentMethod === 'card'
+                                    ? nights > 0
+                                      ? `Pay ${formatPrice(totalUSD, totalLKR)} & Confirm Stay`
+                                      : 'Pay & Confirm Stay'
+                                    : 'Confirm Reservation'}
+                              </button>
+
+                              <p className="mt-3 text-center text-[11px] text-cream/65">
+                                {paymentMethod === 'card'
+                                  ? 'Instant confirmation & printable receipt · Protected by 256-bit SSL encryption.'
+                                  : 'Free date flexibility before host confirmation · Settle upon arrival or via bank transfer.'}
                               </p>
                             </div>
                           </div>
-                        )
-                      )}
-                    </div>
-
-                    {/* Stay Dates */}
-                    <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-luxury-sm">
-                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
-                          Stay Dates
-                        </span>
-                        <div className="flex items-center gap-2">
-                          {isLoadingDates && (
-                            <span className="inline-flex items-center gap-1.5 text-[11px] text-charcoal-muted">
-                              <Loader2 className="h-3 w-3 animate-spin text-terracotta" />
-                              Syncing...
-                            </span>
-                          )}
-                          {nights > 0 && !hasOverlap && !isPastCheckIn && (
-                            <span className="rounded-full bg-[#1B362D]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#1B362D]">
-                              {nights} {nights === 1 ? 'Night' : 'Nights'}
-                            </span>
-                          )}
-                          {(checkIn || checkOut) && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCheckIn('');
-                                setCheckOut('');
-                                setCheckInTime(DEFAULT_CHECK_IN_TIME);
-                                setCheckOutTime(DEFAULT_CHECK_OUT_TIME);
-                                setFormError(null);
-                                setOpenPicker(null);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold text-terracotta-700 transition-colors hover:bg-terracotta-50"
-                            >
-                              <RotateCcw className="h-3 w-3" />
-                              Clear
-                            </button>
-                          )}
                         </div>
-                      </div>
-
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <LuxuryDatePicker
-                          id="booking-check-in"
-                          label="Check-in"
-                          placeholder="Select check-in"
-                          value={checkIn}
-                          onChange={handleModalCheckInChange}
-                          minDate={todayStr}
-                          disabledDates={blockedDates}
-                          rangeStart={checkIn}
-                          rangeEnd={checkOut}
-                          mode="checkIn"
-                          variant="modal"
-                          isLoadingDates={isLoadingDates}
-                          error={isPastCheckIn || hasOverlap}
-                          showLegend
-                          isOpen={openPicker === 'checkIn'}
-                          onOpenChange={(open) =>
-                            setOpenPicker((prev) =>
-                              open
-                                ? 'checkIn'
-                                : prev === 'checkIn'
-                                  ? null
-                                  : prev
-                            )
-                          }
-                        />
-
-                        <LuxuryDatePicker
-                          id="booking-check-out"
-                          label="Check-out"
-                          placeholder="Select check-out"
-                          value={checkOut}
-                          onChange={handleModalCheckOutChange}
-                          minDate={checkIn || todayStr}
-                          disabledDates={blockedDates}
-                          rangeStart={checkIn}
-                          rangeEnd={checkOut}
-                          mode="checkOut"
-                          variant="modal"
-                          isLoadingDates={isLoadingDates}
-                          error={hasOverlap}
-                          showLegend
-                          isOpen={openPicker === 'checkOut'}
-                          onOpenChange={(open) =>
-                            setOpenPicker((prev) =>
-                              open
-                                ? 'checkOut'
-                                : prev === 'checkOut'
-                                  ? null
-                                  : prev
-                            )
-                          }
-                        />
-                      </div>
-
-                      <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
-                        <LuxurySelect
-                          id="booking-check-in-time"
-                          label="Expected Check-in Time"
-                          labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
-                          icon={Clock}
-                          variant="field"
-                          value={checkInTime}
-                          options={checkInTimeOptions}
-                          onChange={setCheckInTime}
-                        />
-
-                        <LuxurySelect
-                          id="booking-check-out-time"
-                          label="Expected Check-out Time"
-                          labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
-                          icon={Clock}
-                          variant="field"
-                          value={checkOutTime}
-                          options={checkOutTimeOptions}
-                          onChange={setCheckOutTime}
-                        />
-                      </div>
-
-                      <p className="mt-3 text-[11px] leading-relaxed text-charcoal-muted">
-                        Standard Check-in: 2:00 PM &bull; Check-out: 11:00 AM.
-                        Early check-in &amp; late check-out are complimentary
-                        subject to availability, or can be guaranteed in
-                        advance.
-                      </p>
-
-                      {hasFlexibleTimeRequest && (
-                        <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-[#C88A55]/35 bg-[#C88A55]/10 px-3.5 py-2.5 text-xs font-medium text-[#74472B]">
-                          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B0703E]" />
-                          <span>
-                            {hasEarlyCheckInFee || hasLateCheckOutFee
-                              ? `Your guaranteed ${
-                                  hasEarlyCheckInFee && hasLateCheckOutFee
-                                    ? 'Early Check-in & Late Check-out fees are'
-                                    : hasEarlyCheckInFee
-                                      ? 'Early Check-in fee is'
-                                      : 'Late Check-out fee is'
-                                } automatically included in the Price Breakdown.`
-                              : 'Our host will confirm complimentary early/late availability via WhatsApp or email.'}
-                          </span>
-                        </div>
-                      )}
-
-                      {(hasOverlap || isPastCheckIn) && (
-                        <div className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-                          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                          <span>
-                            {isPastCheckIn
-                              ? 'Your selected Check-in date is in the past. Please choose upcoming dates.'
-                              : 'Your selected range overlaps an already booked date. Please choose open dates.'}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Guests (Adults & Children) */}
-                    <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-luxury-sm">
-                      <div className="mb-3 flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
-                          Guests
-                        </span>
-                        {selectedCabana && (
-                          <span className="text-[11px] text-charcoal-muted">
-                            Up to {selectedCabana.maxGuests} guests
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        <LuxurySelect
-                          id="booking-adults"
-                          label="Adults"
-                          labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
-                          variant="field"
-                          value={adults}
-                          options={adultOptions}
-                          onChange={setAdults}
-                        />
-
-                        <LuxurySelect
-                          id="booking-children"
-                          label="Children"
-                          labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
-                          variant="field"
-                          value={children}
-                          options={childOptions}
-                          onChange={setChildren}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Optional Experiences & Add-ons — Only rendered when active items exist in Admin */}
-                    {bookableAddOns.length > 0 && (
-                      <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-luxury-sm">
-                        <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
-                          Optional Experiences & Add-ons
-                        </span>
-
-                        <div className="mt-3 space-y-2.5">
-                          {bookableAddOns.map((addon) => {
-                            const Icon =
-                              EXPERIENCE_ICON_MAP[addon.icon] ?? Sparkles;
-                            const checked = selectedAddOnIds.includes(
-                              addon._id
-                            );
-                            const priceLKR = convertUsdToLkr(addon.priceUSD);
-
-                            return (
-                              <label
-                                key={addon._id}
-                                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-all ${
-                                  checked
-                                    ? 'border-[#C88A55] bg-[#FAF8F5] shadow-sm'
-                                    : 'border-stone-200/80 bg-white hover:border-[#C88A55]/45'
-                                }`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => toggleAddOn(addon._id)}
-                                  className="mt-1 h-4 w-4 rounded border-forest/30 text-forest accent-forest focus:ring-terracotta"
-                                />
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cream text-terracotta-600">
-                                  <Icon className="h-4 w-4" />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                    <span className="text-sm font-semibold text-forest">
-                                      {addon.name}
-                                    </span>
-                                    <span className="text-xs font-semibold text-terracotta-700">
-                                      +{formatPrice(addon.priceUSD, priceLKR)}
-                                    </span>
-                                  </div>
-                                  {addon.description && (
-                                    <p className="mt-0.5 text-xs text-charcoal-muted">
-                                      {addon.description}
-                                    </p>
-                                  )}
-                                </div>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </div>
+                      </motion.div>
                     )}
-                  </div>
-
-                  {/* RIGHT COLUMN: Guest Details & Dark Forest Price Summary */}
-                  <div className="flex flex-col justify-between space-y-5 lg:col-span-6">
-                    {/* Guest Details Form */}
-                    <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-luxury-sm sm:p-6">
-                      <h3 className="text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
-                        Guest Details
-                      </h3>
-
-                      <div className="mt-4 space-y-4">
-                        <label className="block">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                            Full Name *
-                          </span>
-                          <input
-                            type="text"
-                            required
-                            value={guestName}
-                            onChange={(e) => setGuestName(e.target.value)}
-                            placeholder="e.g., Dilshan Fernando"
-                            className="mt-1.5 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2.5 text-sm text-forest transition-colors focus:border-[#C88A55] focus:bg-white focus:outline-none"
-                          />
-                        </label>
-
-                        <div className="grid gap-4 sm:grid-cols-2">
-                          <label className="block">
-                            <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                              Email Address *
-                            </span>
-                            <input
-                              type="email"
-                              required
-                              value={guestEmail}
-                              onChange={(e) => setGuestEmail(e.target.value)}
-                              placeholder="you@example.com"
-                              className="mt-1.5 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2.5 text-sm text-forest transition-colors focus:border-[#C88A55] focus:bg-white focus:outline-none"
-                            />
-                          </label>
-
-                          <label className="block">
-                            <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                              WhatsApp / Phone *
-                            </span>
-                            <input
-                              type="tel"
-                              required
-                              value={guestPhone}
-                              onChange={(e) => setGuestPhone(e.target.value)}
-                              placeholder="+94 77 123 4567"
-                              className="mt-1.5 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2.5 text-sm text-forest transition-colors focus:border-[#C88A55] focus:bg-white focus:outline-none"
-                            />
-                          </label>
-                        </div>
-
-                        <label className="block">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                            Special Requests
-                          </span>
-                          <textarea
-                            rows={2}
-                            value={notes}
-                            onChange={(e) => setNotes(e.target.value)}
-                            placeholder="Arrival time, dietary needs, honeymoon decor..."
-                            className="mt-1.5 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2.5 text-sm text-forest transition-colors focus:border-[#C88A55] focus:bg-white focus:outline-none"
-                          />
-                        </label>
-                      </div>
-                    </div>
-
-                    {/* Dark Forest Green Price Breakdown & Action Card */}
-                    <div className="rounded-2xl border border-gold/30 bg-[#1B362D] p-5 text-cream shadow-luxury sm:p-6">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-light">
-                          Price Breakdown ({currency})
-                        </h3>
-                        {nights > 0 && (
-                          <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-cream/90">
-                            {nights} {nights === 1 ? 'Night' : 'Nights'}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="mt-4 space-y-2.5 text-sm">
-                        {selectedCabana && nights > 0 ? (
-                          <div className="flex items-center justify-between gap-2 text-cream/90">
-                            <span className="whitespace-nowrap">
-                              {formatPrice(
-                                selectedCabana.priceUSD,
-                                nightlyStayLKR
-                              )}{' '}
-                              &times; {nights}{' '}
-                              {nights === 1 ? 'night' : 'nights'}
-                            </span>
-                            <span className="shrink-0 whitespace-nowrap font-medium">
-                              {formatPrice(stayUSD, stayLKR)}
-                            </span>
-                          </div>
-                        ) : (
-                          <p className="text-xs italic text-cream/70">
-                            Select Check-in and Check-out dates to calculate
-                            stay total.
-                          </p>
-                        )}
-
-                        {hasEarlyCheckInFee && (
-                          <div className="flex items-start justify-between gap-3 text-xs text-cream/85">
-                            <span className="leading-snug">
-                              Early Check-in (Before 11:00 AM)
-                            </span>
-                            <span className="shrink-0 whitespace-nowrap font-medium text-cream">
-                              {formatPrice(
-                                EARLY_CHECK_IN_FEE_USD,
-                                earlyCheckInFeeLkr
-                              )}
-                            </span>
-                          </div>
-                        )}
-
-                        {hasLateCheckOutFee && (
-                          <div className="flex items-start justify-between gap-3 text-xs text-cream/85">
-                            <span className="leading-snug">
-                              Late Check-out (After 2:00 PM)
-                            </span>
-                            <span className="shrink-0 whitespace-nowrap font-medium text-cream">
-                              {formatPrice(
-                                LATE_CHECK_OUT_FEE_USD,
-                                lateCheckOutFeeLkr
-                              )}
-                            </span>
-                          </div>
-                        )}
-
-                        {selectedAddOns.map((addon) => (
-                          <div
-                            key={addon.name}
-                            className="flex items-start justify-between gap-3 text-xs text-cream/80"
-                          >
-                            <span className="leading-snug">{addon.name}</span>
-                            <span className="shrink-0 whitespace-nowrap font-medium text-cream">
-                              {formatPrice(addon.priceUSD, addon.priceLKR)}
-                            </span>
-                          </div>
-                        ))}
-
-                        <div className="flex items-center justify-between border-t border-white/15 pt-3 text-xs text-gold-light/90">
-                          <span>Morning Ceylon Bed Tea</span>
-                          <span className="shrink-0 whitespace-nowrap">
-                            Complimentary
-                          </span>
-                        </div>
-
-                        <div className="flex items-baseline justify-between gap-3 border-t border-white/15 pt-3.5">
-                          <span className="text-sm font-semibold text-cream">
-                            Total Estimated Price
-                          </span>
-                          {nights > 0 ? (
-                            (() => {
-                              const totalParts = getPriceParts(
-                                totalUSD,
-                                totalLKR
-                              );
-                              return (
-                                <span className="inline-flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
-                                  {currency === 'LKR' ? (
-                                    <>
-                                      <span className="text-base font-medium text-gold-light/85">
-                                        {totalParts.prefix}
-                                      </span>
-                                      <span className="font-serif text-2xl font-semibold text-gold-light sm:text-3xl">
-                                        {totalParts.amount}
-                                      </span>
-                                    </>
-                                  ) : (
-                                    <span className="font-serif text-3xl font-semibold text-gold-light">
-                                      {totalParts.prefix}
-                                      {totalParts.amount}
-                                    </span>
-                                  )}
-                                </span>
-                              );
-                            })()
-                          ) : (
-                            <span className="font-serif text-3xl font-semibold text-gold-light">
-                              —
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Validation Error Alert */}
-                      {formError && (
-                        <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-300/40 bg-rose-950/60 px-3.5 py-2.5 text-xs text-rose-100">
-                          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
-                          <span>{formError}</span>
-                        </div>
-                      )}
-
-                      {/* Dual Booking Actions */}
-                      <div className="mt-5 space-y-2.5">
-                        <button
-                          type="submit"
-                          disabled={
-                            isSubmitting ||
-                            nights < 1 ||
-                            hasOverlap ||
-                            isPastCheckIn
-                          }
-                          className="btn-terracotta w-full py-3.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {isSubmitting ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <CalendarCheck className="h-4 w-4" />
-                          )}
-                          {isSubmitting
-                            ? 'Saving Booking Request...'
-                            : 'Confirm Booking Request'}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleBookViaWhatsApp}
-                          disabled={nights < 1 || hasOverlap || isPastCheckIn}
-                          className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-gold/45 bg-white/10 px-6 py-3 text-sm font-medium tracking-wide text-cream transition-all hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <MessageCircle className="h-4 w-4 text-gold-light" />
-                          Book via WhatsApp
-                        </button>
-                      </div>
-
-                      <p className="mt-3 text-center text-[11px] text-cream/65">
-                        No upfront card required &middot; Free date flexibility
-                        before confirmation.
-                      </p>
-                    </div>
-                  </div>
+                  </AnimatePresence>
                 </form>
               )}
             </div>

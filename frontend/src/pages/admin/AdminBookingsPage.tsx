@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   AlertCircle,
   Ban,
+  Banknote,
   CalendarOff,
   Check,
   CheckCircle2,
   Clock,
+  CreditCard,
   Loader2,
   Lock,
   RefreshCw,
@@ -156,6 +158,7 @@ export function AdminBookingsPage() {
           b.guestEmail.toLowerCase().includes(q) ||
           b.guestPhone.toLowerCase().includes(q) ||
           getCabanaName(b).toLowerCase().includes(q) ||
+          (b.transactionId || '').toLowerCase().includes(q) ||
           ref.includes(q);
         if (!matches) return false;
       }
@@ -606,6 +609,7 @@ export function AdminBookingsPage() {
                   <th className="px-4 py-3.5">Cabana & Dates</th>
                   <th className="px-4 py-3.5">Add-ons & Notes</th>
                   <th className="px-4 py-3.5">Total</th>
+                  <th className="px-4 py-3.5">Payment</th>
                   <th className="px-4 py-3.5">Status</th>
                   <th className="px-5 py-3.5 text-right">Actions</th>
                 </tr>
@@ -747,6 +751,43 @@ export function AdminBookingsPage() {
                               Rs. {Math.round(booking.totalLKR).toLocaleString()}
                             </p>
                           </>
+                        )}
+                      </td>
+
+                      {/* Payment Status Badge */}
+                      <td className="px-4 py-4">
+                        {booking.isManualBlock ? (
+                          <span className="text-xs text-charcoal-muted">—</span>
+                        ) : booking.paymentStatus === 'paid' ? (
+                          <div className="space-y-1">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                              <CreditCard className="h-3 w-3 shrink-0 text-emerald-600" />
+                              Paid
+                            </span>
+                            {(booking.cardBrand || booking.cardLast4) && (
+                              <p className="text-[11px] text-charcoal-muted">
+                                {booking.cardBrand || 'Card'}{' '}
+                                {booking.cardLast4
+                                  ? `•••• ${booking.cardLast4}`
+                                  : ''}
+                              </p>
+                            )}
+                            {booking.transactionId && (
+                              <p className="font-mono text-[10px] text-charcoal-muted">
+                                {booking.transactionId}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="space-y-1">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                              <Banknote className="h-3 w-3 shrink-0 text-amber-600" />
+                              Pay on Arrival
+                            </span>
+                            <p className="text-[10px] capitalize text-charcoal-muted">
+                              {booking.paymentStatus || 'pending'}
+                            </p>
+                          </div>
                         )}
                       </td>
 

@@ -33,6 +33,11 @@ export const env = {
   maxUploadSizeBytes:
     parsePort(process.env.MAX_UPLOAD_SIZE_MB, 5) * 1024 * 1024,
   uploadsDir: path.resolve(process.cwd(), 'uploads'),
+  paymentProvider: (process.env.PAYMENT_PROVIDER || 'sandbox').toLowerCase(),
+  payhereMerchantId: process.env.PAYHERE_MERCHANT_ID || '',
+  payhereMerchantSecret: process.env.PAYHERE_MERCHANT_SECRET || '',
+  payhereSandbox: process.env.PAYHERE_SANDBOX !== 'false',
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
 } as const;
 
 if (env.isProd && !process.env.JWT_SECRET) {

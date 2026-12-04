@@ -4,6 +4,10 @@ export type CabanaStatus = 'Available' | 'Coming Soon' | 'Maintenance';
 
 export type BookingStatus = 'Pending' | 'Confirmed' | 'Cancelled';
 
+export type PaymentStatus = 'paid' | 'pending' | 'unpaid';
+
+export type PaymentMethod = 'card' | 'pay_at_property';
+
 export interface Cabana {
   _id: string;
   name: string;
@@ -67,6 +71,11 @@ export interface Booking {
   totalLKR: number;
   currency: Currency;
   status: BookingStatus;
+  paymentStatus?: PaymentStatus;
+  paymentMethod?: PaymentMethod;
+  transactionId?: string;
+  cardBrand?: string;
+  cardLast4?: string;
   isManualBlock: boolean;
   notes: string;
   createdAt?: string;

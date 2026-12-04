@@ -6,6 +6,7 @@ import type {
   Cabana,
   Currency,
   Experience,
+  PaymentMethod,
   SiteSettings,
 } from '@/types';
 
@@ -22,6 +23,13 @@ export interface UnavailableDatesResponse {
   blockedDates: string[];
 }
 
+export interface CardPaymentPayload {
+  cardholderName: string;
+  cardNumber: string;
+  expiry: string;
+  cvc: string;
+}
+
 export interface CreateBookingPayload {
   cabanaId: string;
   guestName: string;
@@ -35,6 +43,9 @@ export interface CreateBookingPayload {
   children: number;
   addOns?: BookingAddOn[];
   currency: Currency;
+  exchangeRate?: number;
+  paymentMethod: PaymentMethod;
+  paymentDetails?: CardPaymentPayload;
   notes?: string;
 }
 

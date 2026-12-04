@@ -10,8 +10,15 @@ import {
   DEFAULT_CHECK_IN_TIME,
   DEFAULT_CHECK_OUT_TIME,
   DEFAULT_SETTINGS,
+  PAYMENT_METHODS,
+  PaymentMethod,
+  PaymentStatus,
   Settings,
 } from '../models';
+import {
+  processCardPayment,
+  type CardPaymentInput,
+} from '../services/paymentService';
 import { AppError } from '../utils/AppError';
 import { asyncHandler } from '../utils/asyncHandler';
 import {
@@ -40,6 +47,13 @@ const isValidCurrency = (currency: unknown): currency is Currency => {
   return (
     typeof currency === 'string' &&
     (CURRENCIES as readonly string[]).includes(currency)
+  );
+};
+
+const isValidPaymentMethod = (method: unknown): method is PaymentMethod => {
+  return (
+    typeof method === 'string' &&
+    (PAYMENT_METHODS as readonly string[]).includes(method)
   );
 };
 
@@ -92,6 +106,9 @@ export const createBooking = asyncHandler(
       children: rawChildren,
       addOns: rawAddOns,
       currency: rawCurrency,
+      exchangeRate: rawExchangeRate,
+      paymentMethod: rawPaymentMethod,
+      paymentDetails: rawPaymentDetails,
       notes,
     } = req.body as Record<string, unknown>;
 
@@ -175,6 +192,18 @@ export const createBooking = asyncHandler(
             })()
         : 'USD';
 
+    const paymentMethod: PaymentMethod =
+      rawPaymentMethod !== undefined
+        ? isValidPaymentMethod(rawPaymentMethod)
+          ? rawPaymentMethod
+          : (() => {
+              throw new AppError(
+                'paymentMethod must be "card" or "pay_at_property".',
+                400
+              );
+            })()
+        : 'pay_at_property';
+
     // Validate date overlap against Pending & Confirmed bookings and manual blocks
     const overlapping = await findOverlappingBooking({
       cabanaId: cabana._id as mongoose.Types.ObjectId,
@@ -192,7 +221,14 @@ export const createBooking = asyncHandler(
     }
 
     const settings = await Settings.findOne().lean();
-    const usdToLkrRate = settings?.usdToLkrRate ?? DEFAULT_SETTINGS.usdToLkrRate;
+    const fallbackRate = settings?.usdToLkrRate ?? DEFAULT_SETTINGS.usdToLkrRate;
+    const parsedLiveRate = Number(rawExchangeRate);
+    const usdToLkrRate =
+      Number.isFinite(parsedLiveRate) &&
+      parsedLiveRate >= 100 &&
+      parsedLiveRate <= 1000
+        ? parsedLiveRate
+        : fallbackRate;
 
     const checkInTime =
       typeof rawCheckInTime === 'string' && rawCheckInTime.trim()
@@ -215,14 +251,39 @@ export const createBooking = asyncHandler(
       usdToLkrRate,
     });
 
+    const nightlyLKR = Math.round(cabana.priceUSD * usdToLkrRate);
+
     const { totalUSD, totalLKR } = calculateBookingTotals({
       nights,
       nightlyUSD: cabana.priceUSD,
-      nightlyLKR: cabana.priceLKR,
+      nightlyLKR,
       addOns,
       extraFeesUSD: earlyCheckInFeeUSD + lateCheckOutFeeUSD,
       extraFeesLKR: earlyCheckInFeeLKR + lateCheckOutFeeLKR,
     });
+
+    let bookingStatus: BookingStatus = 'Pending';
+    let paymentStatus: PaymentStatus = 'pending';
+    let transactionId = '';
+    let cardBrand = '';
+    let cardLast4 = '';
+
+    if (paymentMethod === 'card') {
+      const paymentResult = await processCardPayment({
+        amount: currency === 'LKR' ? totalLKR : totalUSD,
+        currency,
+        customerName: guestName.trim(),
+        customerEmail: guestEmail.trim().toLowerCase(),
+        description: `${cabana.name} (${nights} ${nights === 1 ? 'night' : 'nights'})`,
+        card: rawPaymentDetails as CardPaymentInput,
+      });
+
+      bookingStatus = 'Confirmed';
+      paymentStatus = 'paid';
+      transactionId = paymentResult.transactionId;
+      cardBrand = paymentResult.cardBrand;
+      cardLast4 = paymentResult.cardLast4;
+    }
 
     const booking = await Booking.create({
       cabanaId: cabana._id,
@@ -239,7 +300,12 @@ export const createBooking = asyncHandler(
       totalUSD,
       totalLKR,
       currency,
-      status: 'Pending',
+      status: bookingStatus,
+      paymentStatus,
+      paymentMethod,
+      transactionId,
+      cardBrand,
+      cardLast4,
       isManualBlock: false,
       notes: typeof notes === 'string' ? notes.trim() : '',
     });
@@ -248,7 +314,10 @@ export const createBooking = asyncHandler(
 
     res.status(201).json({
       success: true,
-      message: 'Booking request submitted successfully.',
+      message:
+        paymentStatus === 'paid'
+          ? 'Payment processed and reservation confirmed.'
+          : 'Reservation request submitted successfully.',
       data: populated,
     });
   }
@@ -610,6 +679,11 @@ export const createManualDateBlock = asyncHandler(
       totalLKR: 0,
       currency: 'USD',
       status: 'Confirmed',
+      paymentStatus: 'unpaid',
+      paymentMethod: 'pay_at_property',
+      transactionId: '',
+      cardBrand: '',
+      cardLast4: '',
       isManualBlock: true,
       notes: typeof notes === 'string' ? notes.trim() : '',
     });

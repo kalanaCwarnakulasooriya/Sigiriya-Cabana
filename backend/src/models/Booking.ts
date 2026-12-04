@@ -3,6 +3,12 @@ import mongoose, { Document, Model, Schema } from 'mongoose';
 export const BOOKING_STATUSES = ['Pending', 'Confirmed', 'Cancelled'] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
+export const PAYMENT_STATUSES = ['paid', 'pending', 'unpaid'] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export const PAYMENT_METHODS = ['card', 'pay_at_property'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
 export const CURRENCIES = ['USD', 'LKR'] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
@@ -32,6 +38,11 @@ export interface IBooking {
   totalLKR: number;
   currency: Currency;
   status: BookingStatus;
+  paymentStatus: PaymentStatus;
+  paymentMethod: PaymentMethod;
+  transactionId: string;
+  cardBrand: string;
+  cardLast4: string;
   isManualBlock: boolean;
   notes: string;
   createdAt?: Date;
@@ -171,6 +182,41 @@ const bookingSchema = new Schema<IBookingDocument>(
       },
       default: 'Pending',
       index: true,
+    },
+    paymentStatus: {
+      type: String,
+      enum: {
+        values: PAYMENT_STATUSES,
+        message: 'Payment status must be paid, pending, or unpaid',
+      },
+      default: 'unpaid',
+      index: true,
+    },
+    paymentMethod: {
+      type: String,
+      enum: {
+        values: PAYMENT_METHODS,
+        message: 'Payment method must be card or pay_at_property',
+      },
+      default: 'pay_at_property',
+    },
+    transactionId: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [120, 'Transaction ID cannot exceed 120 characters'],
+    },
+    cardBrand: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [40, 'Card brand cannot exceed 40 characters'],
+    },
+    cardLast4: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [4, 'Card last 4 digits cannot exceed 4 characters'],
     },
     isManualBlock: {
       type: Boolean,
