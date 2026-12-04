@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
@@ -58,50 +58,33 @@ import type {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const EARLY_CHECK_IN_FEE_USD = 20;
+const LATE_CHECK_OUT_FEE_USD = 20;
+
 const DEFAULT_CHECK_IN_TIME = '2:00 PM (Standard Check-in)';
 const DEFAULT_CHECK_OUT_TIME = '11:00 AM (Standard Check-out)';
+const EARLY_BEFORE_11_CHECK_IN_VALUE = 'Before 11:00 AM (Early Check-in)';
+const FREE_EARLY_CHECK_IN_VALUE =
+  '11:00 AM – 1:00 PM (Subject to Availability • Free)';
+const FREE_LATE_CHECK_OUT_VALUE =
+  '12:00 PM – 2:00 PM (Subject to Availability • Free)';
+const LATE_AFTER_2_CHECK_OUT_VALUE = 'After 2:00 PM (Late Check-out)';
 
-const CHECK_IN_TIME_OPTIONS: readonly LuxurySelectOption<string>[] = [
-  {
-    value: 'Before 11:00 AM (Guaranteed Early Check-in — Extra Fee May Apply)',
-    label: 'Before 11:00 AM (Guaranteed Early Check-in — Extra Fee May Apply)',
-  },
-  {
-    value: '11:00 AM – 1:00 PM (Early Request — Subject to Availability)',
-    label: '11:00 AM – 1:00 PM (Early Request — Subject to Availability)',
-  },
-  {
-    value: DEFAULT_CHECK_IN_TIME,
-    label: DEFAULT_CHECK_IN_TIME,
-  },
-  {
-    value: '3:00 PM – 6:00 PM',
-    label: '3:00 PM – 6:00 PM',
-  },
-  {
-    value: 'After 6:00 PM (Evening Arrival)',
-    label: 'After 6:00 PM (Evening Arrival)',
-  },
-];
+const LATE_CHECK_OUT_TIMES = new Set<string>([
+  FREE_LATE_CHECK_OUT_VALUE,
+  LATE_AFTER_2_CHECK_OUT_VALUE,
+]);
 
-const CHECK_OUT_TIME_OPTIONS: readonly LuxurySelectOption<string>[] = [
-  {
-    value: '9:00 AM – 10:00 AM (Morning Departure)',
-    label: '9:00 AM – 10:00 AM (Morning Departure)',
-  },
-  {
-    value: DEFAULT_CHECK_OUT_TIME,
-    label: DEFAULT_CHECK_OUT_TIME,
-  },
-  {
-    value: '12:00 PM – 2:00 PM (Late Request — Subject to Availability)',
-    label: '12:00 PM – 2:00 PM (Late Request — Subject to Availability)',
-  },
-  {
-    value: 'After 2:00 PM (Guaranteed Late Check-out — Extra Fee May Apply)',
-    label: 'After 2:00 PM (Guaranteed Late Check-out — Extra Fee May Apply)',
-  },
-];
+const getPreviousIsoDate = (iso: string): string => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return '';
+  const prev = new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]) - 1
+  );
+  return formatInputDate(prev);
+};
 
 const FALLBACK_CABANA_PHOTO =
   'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80';
@@ -126,9 +109,20 @@ const getPrimaryCabanaImage = (cabana: Cabana): string => {
 };
 
 export function BookingModal() {
-  const { isOpen, prefill, closeBookingModal } = useBookingModal();
+  const {
+    isOpen,
+    prefill,
+    draft,
+    closeBookingModal,
+    saveDraft,
+    clearDraft,
+  } = useBookingModal();
   const { currency, formatPrice, convertUsdToLkr } = useCurrency();
   const { settings } = useSettings();
+
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const [draftHydrated, setDraftHydrated] = useState(false);
 
   const todayStr = useMemo(() => formatInputDate(new Date()), []);
 
@@ -178,10 +172,11 @@ export function BookingModal() {
     [availableCabanas, selectedCabanaId]
   );
 
-  // Load Available cabanas, dynamic add-ons & apply prefill each time modal opens
+  // Load Available cabanas, dynamic add-ons & apply prefill/saved draft each time modal opens
   useEffect(() => {
     if (!isOpen) {
       setOpenPicker(null);
+      setDraftHydrated(false);
       return;
     }
 
@@ -191,12 +186,39 @@ export function BookingModal() {
     setCopiedRef(false);
     setOpenPicker(null);
 
-    setCheckIn(prefill.checkIn || '');
-    setCheckOut(prefill.checkOut || '');
-    setCheckInTime(DEFAULT_CHECK_IN_TIME);
-    setCheckOutTime(DEFAULT_CHECK_OUT_TIME);
-    setAdults(prefill.guests && prefill.guests >= 1 ? prefill.guests : 2);
-    setChildren(0);
+    const saved = draftRef.current;
+    const nextCheckIn = prefill.checkIn || saved?.checkIn || '';
+    const nextCheckOut = prefill.checkOut || saved?.checkOut || '';
+    const nextCheckInTime = saved?.checkInTime || DEFAULT_CHECK_IN_TIME;
+    const nextCheckOutTime = saved?.checkOutTime || DEFAULT_CHECK_OUT_TIME;
+
+    let nextAdults = 2;
+    let nextChildren = 0;
+    if (prefill.guests && prefill.guests >= 1) {
+      if (saved && saved.adults + saved.children === prefill.guests) {
+        nextAdults = saved.adults;
+        nextChildren = saved.children;
+      } else {
+        nextAdults = prefill.guests;
+        nextChildren = 0;
+      }
+    } else if (saved) {
+      nextAdults = Math.max(1, saved.adults);
+      nextChildren = Math.max(0, saved.children);
+    }
+
+    setCheckIn(nextCheckIn);
+    setCheckOut(nextCheckOut);
+    setCheckInTime(nextCheckInTime);
+    setCheckOutTime(nextCheckOutTime);
+    setAdults(nextAdults);
+    setChildren(nextChildren);
+    setGuestName(saved?.guestName || '');
+    setGuestEmail(saved?.guestEmail || '');
+    setGuestPhone(saved?.guestPhone || '');
+    setNotes(saved?.notes || '');
+    setSelectedAddOnIds(saved?.selectedAddOnIds || []);
+    setDraftHydrated(true);
 
     const loadModalData = async () => {
       setIsLoadingCabanas(true);
@@ -214,7 +236,8 @@ export function BookingModal() {
           prev.filter((id) => activeAddOns.some((item) => item._id === id))
         );
 
-        const preferredId = prefill.cabana?._id || prefill.cabanaId;
+        const preferredId =
+          prefill.cabana?._id || prefill.cabanaId || saved?.cabanaId;
         const matched = openCabanas.find((c) => c._id === preferredId);
         const chosen = matched ?? openCabanas[0];
 
@@ -258,6 +281,43 @@ export function BookingModal() {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [isOpen, prefill, closeBookingModal]);
+
+  // Continuously persist in-progress booking draft to sessionStorage while editing
+  useEffect(() => {
+    if (!isOpen || !draftHydrated || confirmedBooking) return;
+
+    saveDraft({
+      cabanaId: selectedCabanaId || undefined,
+      checkIn,
+      checkOut,
+      checkInTime,
+      checkOutTime,
+      adults,
+      children,
+      guestName,
+      guestEmail,
+      guestPhone,
+      notes,
+      selectedAddOnIds,
+    });
+  }, [
+    isOpen,
+    draftHydrated,
+    confirmedBooking,
+    selectedCabanaId,
+    checkIn,
+    checkOut,
+    checkInTime,
+    checkOutTime,
+    adults,
+    children,
+    guestName,
+    guestEmail,
+    guestPhone,
+    notes,
+    selectedAddOnIds,
+    saveDraft,
+  ]);
 
   // Fetch booked & manually blocked dates whenever selectedCabanaId changes
   useEffect(() => {
@@ -334,13 +394,113 @@ export function BookingModal() {
     [checkIn, checkOut, blockedDates]
   );
 
+  const blockedSet = useMemo(() => new Set(blockedDates), [blockedDates]);
+
+  const isPreviousNightBooked = useMemo(() => {
+    if (!checkIn) return false;
+    const prevDate = getPreviousIsoDate(checkIn);
+    return Boolean(prevDate && blockedSet.has(prevDate));
+  }, [checkIn, blockedSet]);
+
+  const isCheckOutDayBooked = useMemo(() => {
+    if (!checkOut) return false;
+    return blockedSet.has(checkOut);
+  }, [checkOut, blockedSet]);
+
+  const earlyCheckInFeeLkr = convertUsdToLkr(EARLY_CHECK_IN_FEE_USD);
+  const lateCheckOutFeeLkr = convertUsdToLkr(LATE_CHECK_OUT_FEE_USD);
+
+  const formattedEarlyFeeTag =
+    currency === 'LKR'
+      ? `+LKR ${earlyCheckInFeeLkr.toLocaleString()}`
+      : `+$${EARLY_CHECK_IN_FEE_USD}`;
+
+  const formattedLateFeeTag =
+    currency === 'LKR'
+      ? `+LKR ${lateCheckOutFeeLkr.toLocaleString()}`
+      : `+$${LATE_CHECK_OUT_FEE_USD}`;
+
+  const checkInTimeOptions = useMemo<readonly LuxurySelectOption<string>[]>(
+    () => [
+      {
+        value: EARLY_BEFORE_11_CHECK_IN_VALUE,
+        label: `Before 11:00 AM (Early Check-in • ${formattedEarlyFeeTag})`,
+        disabled: isPreviousNightBooked,
+        disabledReason: isPreviousNightBooked
+          ? 'Previous guest check-out'
+          : undefined,
+      },
+      {
+        value: FREE_EARLY_CHECK_IN_VALUE,
+        label: FREE_EARLY_CHECK_IN_VALUE,
+      },
+      {
+        value: DEFAULT_CHECK_IN_TIME,
+        label: DEFAULT_CHECK_IN_TIME,
+      },
+      {
+        value: '3:00 PM – 6:00 PM',
+        label: '3:00 PM – 6:00 PM',
+      },
+      {
+        value: 'After 6:00 PM (Evening Arrival)',
+        label: 'After 6:00 PM (Evening Arrival)',
+      },
+    ],
+    [isPreviousNightBooked, formattedEarlyFeeTag]
+  );
+
+  const checkOutTimeOptions = useMemo<readonly LuxurySelectOption<string>[]>(
+    () => [
+      {
+        value: '9:00 AM – 10:00 AM (Morning Departure)',
+        label: '9:00 AM – 10:00 AM (Morning Departure)',
+      },
+      {
+        value: DEFAULT_CHECK_OUT_TIME,
+        label: DEFAULT_CHECK_OUT_TIME,
+      },
+      {
+        value: FREE_LATE_CHECK_OUT_VALUE,
+        label: FREE_LATE_CHECK_OUT_VALUE,
+        disabled: isCheckOutDayBooked,
+        disabledReason: isCheckOutDayBooked ? 'Next guest arriving' : undefined,
+      },
+      {
+        value: LATE_AFTER_2_CHECK_OUT_VALUE,
+        label: `After 2:00 PM (Late Check-out • ${formattedLateFeeTag})`,
+        disabled: isCheckOutDayBooked,
+        disabledReason: isCheckOutDayBooked ? 'Next guest arriving' : undefined,
+      },
+    ],
+    [isCheckOutDayBooked, formattedLateFeeTag]
+  );
+
+  // Auto-reset early check-in if the night before check-in is booked
+  useEffect(() => {
+    if (
+      isPreviousNightBooked &&
+      checkInTime === EARLY_BEFORE_11_CHECK_IN_VALUE
+    ) {
+      setCheckInTime(DEFAULT_CHECK_IN_TIME);
+    }
+  }, [isPreviousNightBooked, checkInTime]);
+
+  // Auto-reset late check-out if the check-out date itself is booked for an arriving guest
+  useEffect(() => {
+    if (isCheckOutDayBooked && LATE_CHECK_OUT_TIMES.has(checkOutTime)) {
+      setCheckOutTime(DEFAULT_CHECK_OUT_TIME);
+    }
+  }, [isCheckOutDayBooked, checkOutTime]);
+
   const isPastCheckIn = Boolean(checkIn && checkIn < todayStr);
-  const isEarlyCheckInSelected = checkInTime.includes('Early');
-  const isLateCheckOutSelected = checkOutTime.includes('Late');
+  const hasEarlyCheckInFee = checkInTime === EARLY_BEFORE_11_CHECK_IN_VALUE;
+  const hasLateCheckOutFee = checkOutTime === LATE_AFTER_2_CHECK_OUT_VALUE;
+  const hasFreeFlexibleRequest =
+    checkInTime === FREE_EARLY_CHECK_IN_VALUE ||
+    checkOutTime === FREE_LATE_CHECK_OUT_VALUE;
   const hasFlexibleTimeRequest =
-    isEarlyCheckInSelected || isLateCheckOutSelected;
-  const hasGuaranteedTimeFee =
-    checkInTime.includes('Guaranteed') || checkOutTime.includes('Guaranteed');
+    hasEarlyCheckInFee || hasLateCheckOutFee || hasFreeFlexibleRequest;
 
   const selectedAddOns: BookingAddOn[] = useMemo(() => {
     return bookableAddOns
@@ -362,8 +522,15 @@ export function BookingModal() {
   const addOnsUSD = selectedAddOns.reduce((sum, a) => sum + a.priceUSD, 0);
   const addOnsLKR = selectedAddOns.reduce((sum, a) => sum + a.priceLKR, 0);
 
-  const totalUSD = stayUSD + addOnsUSD;
-  const totalLKR = stayLKR + addOnsLKR;
+  const timeFeesUSD =
+    (hasEarlyCheckInFee ? EARLY_CHECK_IN_FEE_USD : 0) +
+    (hasLateCheckOutFee ? LATE_CHECK_OUT_FEE_USD : 0);
+  const timeFeesLKR =
+    (hasEarlyCheckInFee ? earlyCheckInFeeLkr : 0) +
+    (hasLateCheckOutFee ? lateCheckOutFeeLkr : 0);
+
+  const totalUSD = stayUSD + addOnsUSD + timeFeesUSD;
+  const totalLKR = stayLKR + addOnsLKR + timeFeesLKR;
 
   const toggleAddOn = (id: string) => {
     setSelectedAddOnIds((prev) =>
@@ -458,6 +625,12 @@ export function BookingModal() {
         notes: notes.trim(),
       });
       setConfirmedBooking(booking);
+      clearDraft({ submitted: true });
+      setGuestName('');
+      setGuestEmail('');
+      setGuestPhone('');
+      setNotes('');
+      setSelectedAddOnIds([]);
     } catch (err) {
       setFormError(
         extractApiErrorMessage(
@@ -485,18 +658,42 @@ export function BookingModal() {
         : ''
     }`;
 
+    const selectedCheckInLabel =
+      checkInTimeOptions.find((o) => o.value === checkInTime)?.label ||
+      checkInTime;
+    const selectedCheckOutLabel =
+      checkOutTimeOptions.find((o) => o.value === checkOutTime)?.label ||
+      checkOutTime;
+
     const messageLines = [
       'Ayubowan Sigiriya Cabana Concierge!',
       'I would like to book a stay with the following details:',
       '',
       `*Cabana:* ${selectedCabana.name}`,
       `*Check-in:* ${checkIn}`,
-      `*Expected Check-in Time:* ${checkInTime}`,
+      `*Expected Check-in Time:* ${selectedCheckInLabel}`,
       `*Check-out:* ${checkOut}`,
-      `*Expected Check-out Time:* ${checkOutTime}`,
+      `*Expected Check-out Time:* ${selectedCheckOutLabel}`,
       `*Duration:* ${nights} ${nights === 1 ? 'Night' : 'Nights'}`,
       `*Guests:* ${guestSummary}`,
     ];
+
+    if (hasEarlyCheckInFee) {
+      messageLines.push(
+        `*Early Check-in (Before 11:00 AM):* ${formatPrice(
+          EARLY_CHECK_IN_FEE_USD,
+          earlyCheckInFeeLkr
+        )}`
+      );
+    }
+    if (hasLateCheckOutFee) {
+      messageLines.push(
+        `*Late Check-out (After 2:00 PM):* ${formatPrice(
+          LATE_CHECK_OUT_FEE_USD,
+          lateCheckOutFeeLkr
+        )}`
+      );
+    }
 
     if (selectedAddOns.length > 0) {
       const addOnsText = selectedAddOns
@@ -706,12 +903,36 @@ export function BookingModal() {
                       </div>
                     </div>
 
-                    {confirmedBooking.addOns.length > 0 && (
+                    {(hasEarlyCheckInFee ||
+                      hasLateCheckOutFee ||
+                      confirmedBooking.addOns.length > 0) && (
                       <div className="border-b border-stone-200/70 py-3">
                         <span className="text-[11px] uppercase tracking-wider text-charcoal-muted">
-                          Selected Add-ons
+                          Extras &amp; Timing Fees
                         </span>
                         <ul className="mt-1.5 space-y-1 text-xs text-forest">
+                          {hasEarlyCheckInFee && (
+                            <li className="flex justify-between gap-2">
+                              <span>Early Check-in (Before 11:00 AM)</span>
+                              <span className="font-medium">
+                                {formatPrice(
+                                  EARLY_CHECK_IN_FEE_USD,
+                                  earlyCheckInFeeLkr
+                                )}
+                              </span>
+                            </li>
+                          )}
+                          {hasLateCheckOutFee && (
+                            <li className="flex justify-between gap-2">
+                              <span>Late Check-out (After 2:00 PM)</span>
+                              <span className="font-medium">
+                                {formatPrice(
+                                  LATE_CHECK_OUT_FEE_USD,
+                                  lateCheckOutFeeLkr
+                                )}
+                              </span>
+                            </li>
+                          )}
                           {confirmedBooking.addOns.map((a) => (
                             <li
                               key={a.name}
@@ -929,6 +1150,8 @@ export function BookingModal() {
                               onClick={() => {
                                 setCheckIn('');
                                 setCheckOut('');
+                                setCheckInTime(DEFAULT_CHECK_IN_TIME);
+                                setCheckOutTime(DEFAULT_CHECK_OUT_TIME);
                                 setFormError(null);
                                 setOpenPicker(null);
                               }}
@@ -1005,7 +1228,7 @@ export function BookingModal() {
                           icon={Clock}
                           variant="field"
                           value={checkInTime}
-                          options={CHECK_IN_TIME_OPTIONS}
+                          options={checkInTimeOptions}
                           onChange={setCheckInTime}
                         />
 
@@ -1016,7 +1239,7 @@ export function BookingModal() {
                           icon={Clock}
                           variant="field"
                           value={checkOutTime}
-                          options={CHECK_OUT_TIME_OPTIONS}
+                          options={checkOutTimeOptions}
                           onChange={setCheckOutTime}
                         />
                       </div>
@@ -1032,9 +1255,15 @@ export function BookingModal() {
                         <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-[#C88A55]/35 bg-[#C88A55]/10 px-3.5 py-2.5 text-xs font-medium text-[#74472B]">
                           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B0703E]" />
                           <span>
-                            {hasGuaranteedTimeFee
-                              ? 'Our host will confirm availability and any half-day guarantee rate via WhatsApp or email before finalizing.'
-                              : 'Our host will confirm complimentary availability (or an optional half-day guarantee) via WhatsApp or email.'}
+                            {hasEarlyCheckInFee || hasLateCheckOutFee
+                              ? `Your guaranteed ${
+                                  hasEarlyCheckInFee && hasLateCheckOutFee
+                                    ? 'Early Check-in & Late Check-out fees are'
+                                    : hasEarlyCheckInFee
+                                      ? 'Early Check-in fee is'
+                                      : 'Late Check-out fee is'
+                                } automatically included in the Price Breakdown.`
+                              : 'Our host will confirm complimentary early/late availability via WhatsApp or email.'}
                           </span>
                         </div>
                       )}
@@ -1248,6 +1477,34 @@ export function BookingModal() {
                             Select Check-in and Check-out dates to calculate
                             stay total.
                           </p>
+                        )}
+
+                        {hasEarlyCheckInFee && (
+                          <div className="flex items-start justify-between gap-3 text-xs text-cream/85">
+                            <span className="leading-snug">
+                              Early Check-in (Before 11:00 AM)
+                            </span>
+                            <span className="shrink-0 font-medium text-cream">
+                              {formatPrice(
+                                EARLY_CHECK_IN_FEE_USD,
+                                earlyCheckInFeeLkr
+                              )}
+                            </span>
+                          </div>
+                        )}
+
+                        {hasLateCheckOutFee && (
+                          <div className="flex items-start justify-between gap-3 text-xs text-cream/85">
+                            <span className="leading-snug">
+                              Late Check-out (After 2:00 PM)
+                            </span>
+                            <span className="shrink-0 font-medium text-cream">
+                              {formatPrice(
+                                LATE_CHECK_OUT_FEE_USD,
+                                lateCheckOutFeeLkr
+                              )}
+                            </span>
+                          </div>
                         )}
 
                         {selectedAddOns.map((addon) => (

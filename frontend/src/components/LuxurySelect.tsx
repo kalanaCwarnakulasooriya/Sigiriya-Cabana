@@ -13,6 +13,8 @@ import { Check, ChevronDown, type LucideIcon } from 'lucide-react';
 export interface LuxurySelectOption<T extends string | number = string> {
   value: T;
   label: string;
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 export interface LuxurySelectProps<T extends string | number = string> {
@@ -68,11 +70,31 @@ export function LuxurySelect<T extends string | number = string>({
     }
   }, []);
 
+  const findNextEnabledIndex = useCallback(
+    (startIndex: number, step: 1 | -1): number => {
+      if (options.length === 0) return -1;
+      for (let i = 0; i < options.length; i++) {
+        const idx =
+          (startIndex + step * (i + 1) + options.length) % options.length;
+        if (!options[idx]?.disabled) {
+          return idx;
+        }
+      }
+      return -1;
+    },
+    [options]
+  );
+
   const openMenu = useCallback(() => {
     if (disabled) return;
     setOpen(true);
-    setHighlightedIndex(selectedIndex >= 0 ? selectedIndex : 0);
-  }, [disabled, selectedIndex]);
+    if (selectedIndex >= 0 && !options[selectedIndex]?.disabled) {
+      setHighlightedIndex(selectedIndex);
+    } else {
+      const firstEnabled = options.findIndex((opt) => !opt.disabled);
+      setHighlightedIndex(firstEnabled);
+    }
+  }, [disabled, selectedIndex, options]);
 
   const updatePosition = useCallback(() => {
     const triggerEl = triggerRef.current;
@@ -84,14 +106,16 @@ export function LuxurySelect<T extends string | number = string>({
     const margin = 12;
     const gap = 8;
 
-    const hasLongOption = options.some((opt) => opt.label.length > 26);
+    const hasLongOption = options.some(
+      (opt) => opt.label.length > 26 || Boolean(opt.disabledReason)
+    );
     const minMenuWidth = hasLongOption
-      ? Math.max(rect.width, 300)
+      ? Math.max(rect.width, 380)
       : variant === 'hero'
         ? Math.max(rect.width, 190)
         : rect.width;
     const width = Math.min(minMenuWidth, viewportWidth - margin * 2);
-    const estimatedHeight = Math.min(options.length * 48 + 16, 320);
+    const estimatedHeight = Math.min(options.length * 52 + 16, 340);
     const measuredHeight = menuRef.current?.offsetHeight || estimatedHeight;
 
     let left = rect.left;
@@ -176,8 +200,9 @@ export function LuxurySelect<T extends string | number = string>({
     };
   }, [open, closeMenu]);
 
-  const handleSelect = (optionValue: T) => {
-    onChange(optionValue);
+  const handleSelect = (option: LuxurySelectOption<T>) => {
+    if (option.disabled) return;
+    onChange(option.value);
     closeMenu(true);
   };
 
@@ -189,9 +214,7 @@ export function LuxurySelect<T extends string | number = string>({
       if (!open) {
         openMenu();
       } else {
-        setHighlightedIndex((prev) =>
-          prev < options.length - 1 ? prev + 1 : 0
-        );
+        setHighlightedIndex((prev) => findNextEnabledIndex(prev, 1));
       }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
@@ -199,15 +222,19 @@ export function LuxurySelect<T extends string | number = string>({
         openMenu();
       } else {
         setHighlightedIndex((prev) =>
-          prev > 0 ? prev - 1 : options.length - 1
+          findNextEnabledIndex(prev < 0 ? 0 : prev, -1)
         );
       }
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       if (!open) {
         openMenu();
-      } else if (highlightedIndex >= 0 && highlightedIndex < options.length) {
-        handleSelect(options[highlightedIndex].value);
+      } else if (
+        highlightedIndex >= 0 &&
+        highlightedIndex < options.length &&
+        !options[highlightedIndex].disabled
+      ) {
+        handleSelect(options[highlightedIndex]);
       } else {
         closeMenu(true);
       }
@@ -251,26 +278,40 @@ export function LuxurySelect<T extends string | number = string>({
               >
                 {options.map((opt, idx) => {
                   const isSelected = opt.value === value;
-                  const isHighlighted = idx === highlightedIndex;
+                  const isDisabled = Boolean(opt.disabled);
+                  const isHighlighted = !isDisabled && idx === highlightedIndex;
 
                   return (
                     <button
                       key={String(opt.value)}
                       type="button"
                       role="option"
+                      disabled={isDisabled}
+                      aria-disabled={isDisabled}
                       aria-selected={isSelected}
-                      onMouseEnter={() => setHighlightedIndex(idx)}
-                      onClick={() => handleSelect(opt.value)}
+                      onMouseEnter={() => {
+                        if (!isDisabled) setHighlightedIndex(idx);
+                      }}
+                      onClick={() => handleSelect(opt)}
                       className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm transition-colors duration-150 ${
-                        isSelected
-                          ? 'bg-[#C88A55]/15 font-medium text-[#1B362D]'
-                          : isHighlighted
-                            ? 'bg-[#FAF8F5] text-[#1B362D]'
-                            : 'text-[#1B362D] hover:bg-[#FAF8F5] hover:text-[#1B362D]'
+                        isDisabled
+                          ? 'cursor-not-allowed text-[#1B362D] opacity-45'
+                          : isSelected
+                            ? 'bg-[#C88A55]/15 font-medium text-[#1B362D]'
+                            : isHighlighted
+                              ? 'bg-[#FAF8F5] text-[#1B362D]'
+                              : 'text-[#1B362D] hover:bg-[#FAF8F5] hover:text-[#1B362D]'
                       }`}
                     >
-                      <span className="leading-snug">{opt.label}</span>
-                      {isSelected && (
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="leading-snug">{opt.label}</span>
+                        {isDisabled && opt.disabledReason && (
+                          <span className="inline-flex shrink-0 items-center rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-charcoal-muted">
+                            {opt.disabledReason}
+                          </span>
+                        )}
+                      </div>
+                      {isSelected && !isDisabled && (
                         <Check className="h-4 w-4 shrink-0 text-[#1B362D]" />
                       )}
                     </button>

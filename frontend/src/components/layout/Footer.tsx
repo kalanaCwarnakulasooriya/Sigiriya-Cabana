@@ -95,11 +95,16 @@ export function Footer() {
             <ul className="mt-4 space-y-3 text-sm text-cream/75">
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-terracotta-300" />
-                <span>
+                <a
+                  href="https://www.google.com/maps/place/7%C2%B056'12.6%22N+80%C2%B043'29.9%22E/@7.9368356,80.7223974,17z/data=!3m1!4b1!4m4!3m3!8m2!3d7.9368356!4d80.7249723"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="transition-colors hover:text-gold-light"
+                >
                   Sigiriya Sanctuary Road, Kimbissa,
                   <br />
                   Sigiriya 21120, Sri Lanka
-                </span>
+                </a>
               </li>
               <li className="flex items-start gap-2.5">
                 <Clock className="mt-0.5 h-4 w-4 shrink-0 text-terracotta-300" />

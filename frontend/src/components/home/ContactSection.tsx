@@ -18,6 +18,11 @@ import {
 } from '@/components/LuxurySelect';
 import { buildWhatsAppUrl } from '@/utils/resortHelpers';
 
+const PROPERTY_MAP_EMBED_URL =
+  'https://maps.google.com/maps?q=7.9368356,80.7249723&z=16&output=embed';
+const PROPERTY_MAP_DIRECTIONS_URL =
+  "https://www.google.com/maps/place/7%C2%B056'12.6%22N+80%C2%B043'29.9%22E/@7.9368356,80.7223974,17z/data=!3m1!4b1!4m4!3m3!8m2!3d7.9368356!4d80.7249723";
+
 const INQUIRY_TOPIC_OPTIONS: readonly LuxurySelectOption<string>[] = [
   {
     value: 'Cabana Availability & Rates',
@@ -121,12 +126,12 @@ export function ContactSection() {
             transition={{ duration: 0.6 }}
             className="flex flex-col gap-6 lg:col-span-7"
           >
-            {/* Google Map Centered on Sigiriya, Sri Lanka */}
+            {/* Google Map Centered on Sigiriya Cabana Exact Coordinates */}
             <div className="overflow-hidden rounded-3xl border border-forest/12 bg-white p-2 shadow-luxury-sm">
               <div className="relative h-80 overflow-hidden rounded-2xl bg-cream-deep sm:h-96">
                 <iframe
-                  title="Sigiriya Cabana Location Map — Sigiriya, Sri Lanka"
-                  src="https://maps.google.com/maps?q=Sigiriya%20Lion%20Rock%2C%20Sigiriya%2C%20Sri%20Lanka&t=&z=13&ie=UTF8&iwloc=&output=embed"
+                  title="Sigiriya Cabana Location Map — 7.9368° N, 80.7250° E, Sigiriya, Sri Lanka"
+                  src={PROPERTY_MAP_EMBED_URL}
                   loading="lazy"
                   referrerPolicy="no-referrer-when-downgrade"
                   className="h-full w-full border-0"
@@ -135,14 +140,17 @@ export function ContactSection() {
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-charcoal-muted">
                 <span className="inline-flex items-center gap-1.5 font-medium text-forest">
-                  <Navigation className="h-3.5 w-3.5 text-terracotta" />
-                  7.9570° N, 80.7603° E &middot; Cultural Triangle, Sri Lanka
+                  <Navigation className="h-3.5 w-3.5 shrink-0 text-terracotta" />
+                  <span>
+                    7.9368° N, 80.7250° E (7°56&apos;12.6&quot;N
+                    80°43&apos;29.9&quot;E) &bull; Sigiriya, Sri Lanka
+                  </span>
                 </span>
                 <a
-                  href="https://maps.google.com/?q=Sigiriya,Sri+Lanka"
+                  href={PROPERTY_MAP_DIRECTIONS_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-terracotta-700 hover:text-forest"
+                  className="inline-flex shrink-0 items-center gap-1 font-semibold text-terracotta-700 hover:text-forest"
                 >
                   Open in Google Maps
                   <ExternalLink className="h-3.5 w-3.5" />

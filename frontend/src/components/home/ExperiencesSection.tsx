@@ -1,20 +1,24 @@
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  ArrowRight,
   Binoculars,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Compass,
+  Landmark,
+  Leaf,
   MapPin,
-  MessageCircle,
   Mountain,
   Sunrise,
-  UtensilsCrossed,
+  Trees,
+  Waves,
   type LucideIcon,
 } from 'lucide-react';
 import { SmartImage } from '@/components/common/SmartImage';
-import { useSettings } from '@/context/SettingsContext';
-import { buildWhatsAppUrl } from '@/utils/resortHelpers';
 
-interface ExperienceItem {
+export interface NearbyAttraction {
   id: string;
   title: string;
   subtitle: string;
@@ -23,66 +27,158 @@ interface ExperienceItem {
   travelTime: string;
   bestTime: string;
   image: string;
+  fallbackImage: string;
+  mapUrl: string;
   icon: LucideIcon;
 }
 
-const EXPERIENCES: ExperienceItem[] = [
+const DEFAULT_VISIBLE_COUNT = 6;
+
+const NEARBY_ATTRACTIONS: NearbyAttraction[] = [
   {
-    id: 'sigiriya-rock',
+    id: 'sigiriya-lion-rock',
     title: 'Sigiriya Lion Rock',
     subtitle: 'UNESCO World Heritage Fortress',
     description:
-      'Ascend the 5th-century sky palace of King Kashyapa past royal water gardens, ancient frescoes, and the iconic sculpted Lion’s Paws for sweeping views over Sri Lanka’s Cultural Triangle.',
-    distance: '2.5 km away',
-    travelTime: '~7 min by tuk-tuk',
-    bestTime: 'Early Morning · 6:30 AM',
-    image:
-      'https://images.unsplash.com/photo-1588598198321-9735fd52df55?auto=format&fit=crop&w=1200&q=80',
+      'Ascend the 5th-century sky palace of King Kashyapa past royal water gardens, ancient frescoes, and the sculpted Lion’s Paws for sweeping Cultural Triangle views.',
+    distance: '3.5 km away',
+    travelTime: '~8 min by tuk-tuk',
+    bestTime: 'Early Morning • 6:30 AM',
+    image: '/images/sigiriya-lion-rock.jpg',
+    fallbackImage: '/images/pidurangala-sunrise.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Sigiriya+Lion+Rock+Sri+Lanka',
     icon: Mountain,
   },
   {
-    id: 'pidurangala-hike',
-    title: 'Pidurangala Rock Sunrise Hike',
-    subtitle: 'Golden-Hour Panoramic Summit',
+    id: 'pidurangala-rock',
+    title: 'Pidurangala Rock',
+    subtitle: 'Panoramic Sunrise Summit',
     description:
-      'Trek through a tranquil forest monastery before dawn to reach the flat granite summit of Pidurangala — the single finest vantage point to watch golden mist lift off Sigiriya Lion Rock.',
-    distance: '3.8 km away',
-    travelTime: '~12 min drive',
-    bestTime: 'Pre-Dawn · 5:00 AM',
-    image:
-      'https://images.unsplash.com/photo-1586611292717-f828b167408c?auto=format&fit=crop&w=1200&q=80',
+      'Walk through a tranquil forest monastery and climb weathered granite boulders before dawn to watch golden morning mist lift off Sigiriya Lion Rock.',
+    distance: '5.0 km away',
+    travelTime: '~12 min by tuk-tuk',
+    bestTime: 'Pre-Dawn • 5:00 AM',
+    image: '/images/pidurangala-sunrise.jpg',
+    fallbackImage: '/images/sigiriya-lion-rock.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Pidurangala+Rock+Sri+Lanka',
     icon: Sunrise,
   },
   {
-    id: 'minneriya-safari',
-    title: 'Minneriya National Park Elephant Safari',
-    subtitle: 'Private 4x4 Wildlife Expedition',
+    id: 'hiriwadunna-village-lake',
+    title: 'Hiriwadunna Village & Lake',
+    subtitle: 'Rural Lake & Village Life',
     description:
-      'Journey in a private open-top safari jeep across ancient reservoir grasslands to witness majestic wild Asian elephant herds, spotted deer, and endemic birdlife in their natural sanctuary.',
+      'Stroll past lotus-filled waters, quiet paddy fields, and traditional catamaran landings for an authentic glimpse of unhurried Sri Lankan countryside living.',
+    distance: '8.0 km away',
+    travelTime: '~15 min drive',
+    bestTime: 'Morning • 8:30 AM',
+    image: '/images/hiriwadunna-lake.jpg',
+    fallbackImage: '/images/sigiriya-lion-rock.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Hiriwadunna+Lake+Sri+Lanka',
+    icon: Waves,
+  },
+  {
+    id: 'kandalama-reservoir',
+    title: 'Kandalama Reservoir',
+    subtitle: 'Serene Sunset & Birdwatching',
+    description:
+      'Unwind beside tranquil mirror-like lake waters framed by emerald hills, where egrets, hornbills, and golden sunset skies reflect across the horizon.',
+    distance: '9.0 km away',
+    travelTime: '~15 min drive',
+    bestTime: 'Golden Hour • 5:00 PM',
+    image: '/images/kandalama-reservoir.jpg',
+    fallbackImage: '/images/pidurangala-sunrise.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Kandalama+Reservoir+Sri+Lanka',
+    icon: Leaf,
+  },
+  {
+    id: 'kaludiya-pokuna',
+    title: 'Kaludiya Pokuna Forest Monastery',
+    subtitle: 'Ancient Jungle Monastery',
+    description:
+      'Wander among serene 2nd-century stone ruins and a still dark-water rock pond tucked deep inside a peaceful, uncrowded dry-zone forest reserve.',
+    distance: '11 km away',
+    travelTime: '~18 min drive',
+    bestTime: 'Morning • 8:00 AM',
+    image: '/images/kaludiya-pokuna.jpg',
+    fallbackImage: '/images/sigiriya-lion-rock.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Kaludiya+Pokuna+Forest+Monastery',
+    icon: Trees,
+  },
+  {
+    id: 'dambulla-cave-temple',
+    title: 'Dambulla Cave Temple',
+    subtitle: 'UNESCO Golden Rock Temple',
+    description:
+      'Explore Sri Lanka’s largest and best-preserved cave monastery complex, featuring five sacred rock sanctuaries adorned with centuries-old murals and statues.',
+    distance: '17 km away',
+    travelTime: '~25 min drive',
+    bestTime: 'Morning • 8:30 AM',
+    image: '/images/dambulla-cave-temple.jpg',
+    fallbackImage: '/images/sigiriya-lion-rock.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Dambulla+Cave+Temple+Sri+Lanka',
+    icon: Landmark,
+  },
+  {
+    id: 'hurulu-eco-park',
+    title: 'Hurulu Eco Park',
+    subtitle: 'Forest Elephant Jeep Safari',
+    description:
+      'Traverse shaded red-earth tracks through a dry-zone evergreen biosphere reserve renowned for intimate sightings of migrating wild Asian elephant herds.',
     distance: '18 km away',
-    travelTime: '~30 min by 4x4 Jeep',
-    bestTime: 'Afternoon · 2:30 PM',
-    image:
-      'https://images.unsplash.com/photo-1564760055775-d63b17a55c44?auto=format&fit=crop&w=1200&q=80',
+    travelTime: '~25 min drive',
+    bestTime: 'Afternoon • 2:30 PM',
+    image: '/images/hurulu-eco-park.jpg',
+    fallbackImage: '/images/sigiriya-lion-rock.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Hurulu+Eco+Park+Sri+Lanka',
     icon: Binoculars,
   },
   {
-    id: 'village-cooking',
-    title: 'Authentic Sri Lankan Village Tour & Cooking Class',
-    subtitle: 'Farm-to-Hearth Culinary Immersion',
+    id: 'minneriya-national-park',
+    title: 'Minneriya National Park',
+    subtitle: 'The Great Elephant Gathering',
     description:
-      'Cycle along lotus-filled village lakes, glide across tranquil waters by catamaran, and cook heirloom clay-pot curries over a wood fire with freshly ground spices alongside local village hosts.',
-    distance: '1.5 km away',
-    travelTime: '~5 min by bicycle',
-    bestTime: 'Mid-Morning · 10:00 AM',
+      'Witness one of Asia’s most remarkable seasonal wildlife spectacles as large wild elephant herds gather along the lush grasslands of the ancient reservoir.',
+    distance: '22 km away',
+    travelTime: '~35 min drive',
+    bestTime: 'Afternoon • 2:30 PM',
     image:
-      'https://images.unsplash.com/photo-1596797038530-2c107229654b?auto=format&fit=crop&w=1200&q=80',
-    icon: UtensilsCrossed,
+      'https://images.unsplash.com/photo-1564760055775-d63b17a55c44?auto=format&fit=crop&w=1200&q=80',
+    fallbackImage: '/images/hurulu-eco-park.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Minneriya+National+Park+Sri+Lanka',
+    icon: Binoculars,
+  },
+  {
+    id: 'ritigala-forest-monastery',
+    title: 'Ritigala Forest Monastery',
+    subtitle: 'Mystical Mountain Ruins',
+    description:
+      'Follow ancient moss-draped granite stairways and stone bridges through a cool, mist-veiled mountain sanctuary rich in rare medicinal flora and solitude.',
+    distance: '34 km away',
+    travelTime: '~45 min drive',
+    bestTime: 'Morning • 8:00 AM',
+    image: '/images/ritigala-monastery.jpg',
+    fallbackImage: '/images/kaludiya-pokuna.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Ritigala+Forest+Monastery+Sri+Lanka',
+    icon: Trees,
   },
 ];
 
 export function ExperiencesSection() {
-  const { settings } = useSettings();
+  const [showAll, setShowAll] = useState(false);
+
+  const visibleAttractions = showAll
+    ? NEARBY_ATTRACTIONS
+    : NEARBY_ATTRACTIONS.slice(0, DEFAULT_VISIBLE_COUNT);
 
   return (
     <section
@@ -100,90 +196,90 @@ export function ExperiencesSection() {
         >
           <span className="eyebrow-label">
             <Compass className="h-3.5 w-3.5" />
-            Discover The Cultural Triangle
+            Cultural Triangle Landmarks Guide
           </span>
           <h2 className="mt-3 font-serif text-4xl font-medium text-forest sm:text-5xl">
-            Sigiriya & Local Experiences
+            Sigiriya &amp; Nearby Attractions
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-charcoal-muted sm:text-base">
-            From ancient royal fortresses to wild elephant gatherings and
-            wood-fired village kitchens, our concierge curates every excursion
-            at your pace.
+            Explore UNESCO world heritage fortresses, ancient monasteries, and
+            wildlife sanctuaries just minutes from our forest sanctuary.
           </p>
         </motion.div>
 
-        {/* Cards Grid */}
-        <div className="mt-14 grid gap-7 md:grid-cols-2">
-          {EXPERIENCES.map((exp, idx) => {
-            const Icon = exp.icon;
-            const conciergeHref = buildWhatsAppUrl(
-              settings.whatsappNumber,
-              `Ayubowan! I would like to arrange the "${exp.title}" experience during my stay at Sigiriya Cabana.`
-            );
+        {/* Clean 3-Column Eco-Luxury Grid */}
+        <div className="mt-14 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {visibleAttractions.map((place, idx) => {
+            const Icon = place.icon;
 
             return (
               <motion.article
-                key={exp.id}
-                initial={{ opacity: 0, y: 24 }}
+                key={place.id}
+                initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.15 }}
-                transition={{ duration: 0.55, delay: idx * 0.08 }}
-                className="card-luxury group flex flex-col overflow-hidden rounded-3xl"
+                viewport={{ once: true, amount: 0.1 }}
+                transition={{
+                  duration: 0.45,
+                  delay: (idx % 3) * 0.06,
+                }}
+                className="card-luxury group flex flex-col overflow-hidden rounded-3xl transition-all duration-300 hover:border-[#C88A55]/50"
               >
-                <div className="relative h-64 overflow-hidden bg-forest-900">
+                <div className="relative h-56 overflow-hidden bg-forest-900">
                   <SmartImage
-                    src={exp.image}
-                    alt={exp.title}
-                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    src={place.image}
+                    fallbackSrc={place.fallbackImage}
+                    alt={place.title}
+                    className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-forest-950/80 via-forest-950/20 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-forest-950/85 via-forest-950/25 to-transparent" />
 
                   {/* Distance & Travel Time Pills */}
-                  <div className="absolute left-4 top-4 flex flex-wrap gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-forest-950/75 px-3 py-1 text-xs font-medium text-cream backdrop-blur-md">
-                      <MapPin className="h-3.5 w-3.5 text-gold-light" />
-                      {exp.distance}
+                  <div className="absolute left-3.5 top-3.5 flex flex-wrap gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-forest-950/75 px-2.5 py-1 text-[11px] font-medium text-cream backdrop-blur-md">
+                      <MapPin className="h-3 w-3 text-gold-light" />
+                      {place.distance}
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-cream/90 px-3 py-1 text-xs font-semibold text-forest backdrop-blur-md">
-                      <Clock className="h-3.5 w-3.5 text-terracotta" />
-                      {exp.travelTime}
+                    <span className="inline-flex items-center gap-1 rounded-full bg-cream/90 px-2.5 py-1 text-[11px] font-semibold text-forest backdrop-blur-md">
+                      <Clock className="h-3 w-3 text-terracotta" />
+                      {place.travelTime}
                     </span>
                   </div>
 
                   {/* Bottom Title Overlay */}
-                  <div className="absolute bottom-4 left-5 right-5 flex items-end justify-between gap-3">
-                    <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-light">
-                        {exp.subtitle}
+                  <div className="absolute bottom-3.5 left-4 right-4 flex items-end justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-gold-light">
+                        {place.subtitle}
                       </span>
-                      <h3 className="mt-1 font-serif text-2xl font-medium text-cream sm:text-3xl">
-                        {exp.title}
+                      <h3 className="mt-0.5 font-serif text-xl font-medium leading-snug text-cream sm:text-2xl">
+                        {place.title}
                       </h3>
                     </div>
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gold/40 bg-forest-950/60 text-gold-light backdrop-blur-md">
-                      <Icon className="h-5 w-5" />
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gold/40 bg-forest-950/60 text-gold-light backdrop-blur-md">
+                      <Icon className="h-4 w-4" />
                     </div>
                   </div>
                 </div>
 
-                <div className="flex flex-1 flex-col justify-between p-6 sm:p-7">
+                <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
                   <p className="text-sm leading-relaxed text-charcoal-muted">
-                    {exp.description}
+                    {place.description}
                   </p>
 
-                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-forest/10 pt-4">
-                    <span className="text-xs font-medium text-forest/75">
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-forest/10 pt-4">
+                    <span className="text-[11px] font-medium text-forest/75">
                       Best time:{' '}
-                      <strong className="text-forest">{exp.bestTime}</strong>
+                      <strong className="text-forest">{place.bestTime}</strong>
                     </span>
                     <a
-                      href={conciergeHref}
+                      href={place.mapUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-terracotta-700 transition-colors hover:text-forest"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-terracotta-700 transition-colors hover:text-forest"
                     >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      Arrange via Concierge
+                      <MapPin className="h-3.5 w-3.5" />
+                      <span>View on Map</span>
+                      <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                     </a>
                   </div>
                 </div>
@@ -191,6 +287,31 @@ export function ExperiencesSection() {
             );
           })}
         </div>
+
+        {/* Expandable Toggle Button */}
+        {NEARBY_ATTRACTIONS.length > DEFAULT_VISIBLE_COUNT && (
+          <div className="mt-10 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setShowAll((prev) => !prev)}
+              className="btn-outline gap-2 bg-white px-6 py-3 text-xs font-semibold tracking-wide shadow-luxury-sm sm:text-sm"
+            >
+              {showAll ? (
+                <>
+                  <span>Show Fewer</span>
+                  <ChevronUp className="h-4 w-4" />
+                </>
+              ) : (
+                <>
+                  <span>
+                    View All {NEARBY_ATTRACTIONS.length} Nearby Attractions
+                  </span>
+                  <ChevronDown className="h-4 w-4" />
+                </>
+              )}
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

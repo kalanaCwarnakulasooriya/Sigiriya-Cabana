@@ -112,6 +112,139 @@ const SEED_CABANAS: ICabana[] = [
   },
 ];
 
+export interface NearbyAttractionSeed {
+  id: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  distance: string;
+  travelTime: string;
+  bestTime: string;
+  image: string;
+  mapUrl: string;
+}
+
+export const SEED_NEARBY_ATTRACTIONS: NearbyAttractionSeed[] = [
+  {
+    id: 'sigiriya-lion-rock',
+    title: 'Sigiriya Lion Rock',
+    subtitle: 'UNESCO World Heritage Fortress',
+    description:
+      'Ascend the 5th-century sky palace of King Kashyapa past royal water gardens, ancient frescoes, and the sculpted Lion’s Paws for sweeping Cultural Triangle views.',
+    distance: '3.5 km away',
+    travelTime: '~8 min by tuk-tuk',
+    bestTime: 'Early Morning • 6:30 AM',
+    image: '/images/sigiriya-lion-rock.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Sigiriya+Lion+Rock+Sri+Lanka',
+  },
+  {
+    id: 'pidurangala-rock',
+    title: 'Pidurangala Rock',
+    subtitle: 'Panoramic Sunrise Summit',
+    description:
+      'Walk through a tranquil forest monastery and climb weathered granite boulders before dawn to watch golden morning mist lift off Sigiriya Lion Rock.',
+    distance: '5.0 km away',
+    travelTime: '~12 min by tuk-tuk',
+    bestTime: 'Pre-Dawn • 5:00 AM',
+    image: '/images/pidurangala-sunrise.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Pidurangala+Rock+Sri+Lanka',
+  },
+  {
+    id: 'hiriwadunna-village-lake',
+    title: 'Hiriwadunna Village & Lake',
+    subtitle: 'Rural Lake & Village Life',
+    description:
+      'Stroll past lotus-filled waters, quiet paddy fields, and traditional catamaran landings for an authentic glimpse of unhurried Sri Lankan countryside living.',
+    distance: '8.0 km away',
+    travelTime: '~15 min drive',
+    bestTime: 'Morning • 8:30 AM',
+    image: '/images/hiriwadunna-lake.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Hiriwadunna+Lake+Sri+Lanka',
+  },
+  {
+    id: 'kandalama-reservoir',
+    title: 'Kandalama Reservoir',
+    subtitle: 'Serene Sunset & Birdwatching',
+    description:
+      'Unwind beside tranquil mirror-like lake waters framed by emerald hills, where egrets, hornbills, and golden sunset skies reflect across the horizon.',
+    distance: '9.0 km away',
+    travelTime: '~15 min drive',
+    bestTime: 'Golden Hour • 5:00 PM',
+    image: '/images/kandalama-reservoir.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Kandalama+Reservoir+Sri+Lanka',
+  },
+  {
+    id: 'kaludiya-pokuna',
+    title: 'Kaludiya Pokuna Forest Monastery',
+    subtitle: 'Ancient Jungle Monastery',
+    description:
+      'Wander among serene 2nd-century stone ruins and a still dark-water rock pond tucked deep inside a peaceful, uncrowded dry-zone forest reserve.',
+    distance: '11 km away',
+    travelTime: '~18 min drive',
+    bestTime: 'Morning • 8:00 AM',
+    image: '/images/kaludiya-pokuna.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Kaludiya+Pokuna+Forest+Monastery',
+  },
+  {
+    id: 'dambulla-cave-temple',
+    title: 'Dambulla Cave Temple',
+    subtitle: 'UNESCO Golden Rock Temple',
+    description:
+      'Explore Sri Lanka’s largest and best-preserved cave monastery complex, featuring five sacred rock sanctuaries adorned with centuries-old murals and statues.',
+    distance: '17 km away',
+    travelTime: '~25 min drive',
+    bestTime: 'Morning • 8:30 AM',
+    image: '/images/dambulla-cave-temple.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Dambulla+Cave+Temple+Sri+Lanka',
+  },
+  {
+    id: 'hurulu-eco-park',
+    title: 'Hurulu Eco Park',
+    subtitle: 'Forest Elephant Jeep Safari',
+    description:
+      'Traverse shaded red-earth tracks through a dry-zone evergreen biosphere reserve renowned for intimate sightings of migrating wild Asian elephant herds.',
+    distance: '18 km away',
+    travelTime: '~25 min drive',
+    bestTime: 'Afternoon • 2:30 PM',
+    image: '/images/hurulu-eco-park.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Hurulu+Eco+Park+Sri+Lanka',
+  },
+  {
+    id: 'minneriya-national-park',
+    title: 'Minneriya National Park',
+    subtitle: 'The Great Elephant Gathering',
+    description:
+      'Witness one of Asia’s most remarkable seasonal wildlife spectacles as large wild elephant herds gather along the lush grasslands of the ancient reservoir.',
+    distance: '22 km away',
+    travelTime: '~35 min drive',
+    bestTime: 'Afternoon • 2:30 PM',
+    image:
+      'https://images.unsplash.com/photo-1564760055775-d63b17a55c44?auto=format&fit=crop&w=1200&q=80',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Minneriya+National+Park+Sri+Lanka',
+  },
+  {
+    id: 'ritigala-forest-monastery',
+    title: 'Ritigala Forest Monastery',
+    subtitle: 'Mystical Mountain Ruins',
+    description:
+      'Follow ancient moss-draped granite stairways and stone bridges through a cool, mist-veiled mountain sanctuary rich in rare medicinal flora and solitude.',
+    distance: '34 km away',
+    travelTime: '~45 min drive',
+    bestTime: 'Morning • 8:00 AM',
+    image: '/images/ritigala-monastery.jpg',
+    mapUrl:
+      'https://www.google.com/maps/search/?api=1&query=Ritigala+Forest+Monastery+Sri+Lanka',
+  },
+];
+
 export const seedDatabase = async (): Promise<void> => {
   // 1. Seed default Admin (admin / admin123)
   const existingAdmin = await Admin.findOne({ username: 'admin' });

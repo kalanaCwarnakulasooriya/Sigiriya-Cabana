@@ -37,7 +37,7 @@ const CURATED_PHOTOS: GalleryPhoto[] = [
   },
   {
     id: 'curated-nature-1',
-    src: 'https://images.unsplash.com/photo-1588598198321-9735fd52df55?auto=format&fit=crop&w=1400&q=80',
+    src: '/images/sigiriya-lion-rock.jpg',
     title: 'Morning Mist Over Sigiriya Lion Rock',
     category: 'Nature & Views',
   },

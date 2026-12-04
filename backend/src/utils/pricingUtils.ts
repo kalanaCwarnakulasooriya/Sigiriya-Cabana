@@ -84,13 +84,50 @@ export const normalizeAddOns = (
   return normalized;
 };
 
+export const EARLY_CHECK_IN_FEE_USD = 20;
+export const LATE_CHECK_OUT_FEE_USD = 20;
+
+export const getTimingFees = (params: {
+  checkInTime?: string;
+  checkOutTime?: string;
+  usdToLkrRate: number;
+}): {
+  earlyCheckInFeeUSD: number;
+  earlyCheckInFeeLKR: number;
+  lateCheckOutFeeUSD: number;
+  lateCheckOutFeeLKR: number;
+} => {
+  const { checkInTime = '', checkOutTime = '', usdToLkrRate } = params;
+  const hasEarlyFee = checkInTime.startsWith('Before 11:00 AM');
+  const hasLateFee = checkOutTime.startsWith('After 2:00 PM');
+
+  const earlyCheckInFeeUSD = hasEarlyFee ? EARLY_CHECK_IN_FEE_USD : 0;
+  const lateCheckOutFeeUSD = hasLateFee ? LATE_CHECK_OUT_FEE_USD : 0;
+
+  return {
+    earlyCheckInFeeUSD,
+    earlyCheckInFeeLKR: roundCurrency(earlyCheckInFeeUSD * usdToLkrRate, 0),
+    lateCheckOutFeeUSD,
+    lateCheckOutFeeLKR: roundCurrency(lateCheckOutFeeUSD * usdToLkrRate, 0),
+  };
+};
+
 export const calculateBookingTotals = (params: {
   nights: number;
   nightlyUSD: number;
   nightlyLKR: number;
   addOns: NormalizedAddOn[];
+  extraFeesUSD?: number;
+  extraFeesLKR?: number;
 }): { totalUSD: number; totalLKR: number } => {
-  const { nights, nightlyUSD, nightlyLKR, addOns } = params;
+  const {
+    nights,
+    nightlyUSD,
+    nightlyLKR,
+    addOns,
+    extraFeesUSD = 0,
+    extraFeesLKR = 0,
+  } = params;
 
   const stayUSD = nights * nightlyUSD;
   const stayLKR = nights * nightlyLKR;
@@ -105,7 +142,7 @@ export const calculateBookingTotals = (params: {
   );
 
   return {
-    totalUSD: roundCurrency(stayUSD + addOnsUSD, 2),
-    totalLKR: roundCurrency(stayLKR + addOnsLKR, 0),
+    totalUSD: roundCurrency(stayUSD + addOnsUSD + extraFeesUSD, 2),
+    totalLKR: roundCurrency(stayLKR + addOnsLKR + extraFeesLKR, 0),
   };
 };

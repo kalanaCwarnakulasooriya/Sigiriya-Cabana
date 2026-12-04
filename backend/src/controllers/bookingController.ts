@@ -23,6 +23,7 @@ import {
 } from '../utils/dateUtils';
 import {
   calculateBookingTotals,
+  getTimingFees,
   normalizeAddOns,
 } from '../utils/pricingUtils';
 
@@ -193,14 +194,6 @@ export const createBooking = asyncHandler(
     const settings = await Settings.findOne().lean();
     const usdToLkrRate = settings?.usdToLkrRate ?? DEFAULT_SETTINGS.usdToLkrRate;
 
-    const addOns = normalizeAddOns(rawAddOns, usdToLkrRate);
-    const { totalUSD, totalLKR } = calculateBookingTotals({
-      nights,
-      nightlyUSD: cabana.priceUSD,
-      nightlyLKR: cabana.priceLKR,
-      addOns,
-    });
-
     const checkInTime =
       typeof rawCheckInTime === 'string' && rawCheckInTime.trim()
         ? rawCheckInTime.trim().slice(0, 140)
@@ -209,6 +202,27 @@ export const createBooking = asyncHandler(
       typeof rawCheckOutTime === 'string' && rawCheckOutTime.trim()
         ? rawCheckOutTime.trim().slice(0, 140)
         : DEFAULT_CHECK_OUT_TIME;
+
+    const addOns = normalizeAddOns(rawAddOns, usdToLkrRate);
+    const {
+      earlyCheckInFeeUSD,
+      earlyCheckInFeeLKR,
+      lateCheckOutFeeUSD,
+      lateCheckOutFeeLKR,
+    } = getTimingFees({
+      checkInTime,
+      checkOutTime,
+      usdToLkrRate,
+    });
+
+    const { totalUSD, totalLKR } = calculateBookingTotals({
+      nights,
+      nightlyUSD: cabana.priceUSD,
+      nightlyLKR: cabana.priceLKR,
+      addOns,
+      extraFeesUSD: earlyCheckInFeeUSD + lateCheckOutFeeUSD,
+      extraFeesLKR: earlyCheckInFeeLKR + lateCheckOutFeeLKR,
+    });
 
     const booking = await Booking.create({
       cabanaId: cabana._id,

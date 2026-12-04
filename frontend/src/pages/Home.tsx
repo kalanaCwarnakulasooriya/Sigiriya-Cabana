@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchCabanas } from '@/api/endpoints';
 import { extractApiErrorMessage } from '@/api/client';
 import { useBookingModal } from '@/context/BookingModalContext';
@@ -11,7 +11,7 @@ import { CabanaDetailModal } from '@/components/home/CabanaDetailModal';
 import { ExperiencesSection } from '@/components/home/ExperiencesSection';
 import { GallerySection } from '@/components/home/GallerySection';
 import { ContactSection } from '@/components/home/ContactSection';
-import { formatInputDate } from '@/utils/resortHelpers';
+import { calculateNights, formatInputDate } from '@/utils/resortHelpers';
 import type { Cabana } from '@/types';
 
 const createDefaultSearch = (): AvailabilitySearch => {
@@ -26,7 +26,8 @@ const createDefaultSearch = (): AvailabilitySearch => {
 };
 
 export function Home() {
-  const { openBookingModal } = useBookingModal();
+  const { openBookingModal, draft, clearDraft, lastSubmittedAt } =
+    useBookingModal();
 
   const [cabanas, setCabanas] = useState<Cabana[]>([]);
   const [isLoadingCabanas, setIsLoadingCabanas] = useState(true);
@@ -38,6 +39,34 @@ export function Home() {
   );
 
   const [detailCabana, setDetailCabana] = useState<Cabana | null>(null);
+
+  // Clear banner search when a booking is successfully submitted
+  useEffect(() => {
+    if (lastSubmittedAt) {
+      setActiveSearch(null);
+    }
+  }, [lastSubmittedAt]);
+
+  const effectiveSearch = useMemo<AvailabilitySearch | null>(() => {
+    if (
+      draft &&
+      draft.checkIn &&
+      draft.checkOut &&
+      calculateNights(draft.checkIn, draft.checkOut) > 0
+    ) {
+      return {
+        checkIn: draft.checkIn,
+        checkOut: draft.checkOut,
+        guests: Math.max(1, draft.adults + draft.children),
+      };
+    }
+    return activeSearch;
+  }, [draft, activeSearch]);
+
+  const activeCabana = useMemo(
+    () => cabanas.find((c) => c.status === 'Available') ?? null,
+    [cabanas]
+  );
 
   const loadCabanas = useCallback(async () => {
     setIsLoadingCabanas(true);
@@ -64,18 +93,33 @@ export function Home() {
   const handleCheckAvailability = (search: AvailabilitySearch) => {
     setActiveSearch(search);
     openBookingModal({
+      cabana: activeCabana,
       checkIn: search.checkIn,
       checkOut: search.checkOut,
       guests: search.guests,
     });
   };
 
+  const handleClearSearch = () => {
+    setActiveSearch(null);
+    clearDraft();
+  };
+
+  const handleContinueBooking = () => {
+    openBookingModal({
+      cabana: activeCabana,
+      checkIn: effectiveSearch?.checkIn,
+      checkOut: effectiveSearch?.checkOut,
+      guests: effectiveSearch?.guests,
+    });
+  };
+
   const handleBookCabana = (cabana: Cabana) => {
     openBookingModal({
       cabana,
-      checkIn: activeSearch?.checkIn,
-      checkOut: activeSearch?.checkOut,
-      guests: activeSearch?.guests,
+      checkIn: effectiveSearch?.checkIn,
+      checkOut: effectiveSearch?.checkOut,
+      guests: effectiveSearch?.guests,
     });
   };
 
@@ -92,8 +136,9 @@ export function Home() {
         isLoading={isLoadingCabanas}
         error={cabanasError}
         onRetry={() => void loadCabanas()}
-        activeSearch={activeSearch}
-        onClearSearch={() => setActiveSearch(null)}
+        activeSearch={effectiveSearch}
+        onClearSearch={handleClearSearch}
+        onContinueBooking={handleContinueBooking}
         onViewDetails={(cabana) => setDetailCabana(cabana)}
         onBookCabana={handleBookCabana}
       />
@@ -107,7 +152,7 @@ export function Home() {
       {/* Cabana Detail Modal */}
       <CabanaDetailModal
         cabana={detailCabana}
-        activeSearch={activeSearch}
+        activeSearch={effectiveSearch}
         onClose={() => setDetailCabana(null)}
         onBookCabana={handleBookCabana}
       />

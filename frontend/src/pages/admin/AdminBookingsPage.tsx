@@ -668,7 +668,13 @@ export function AdminBookingsPage() {
                                 <Clock className="mt-0.5 h-3 w-3 shrink-0 text-terracotta" />
                                 <span
                                   className={
-                                    booking.checkInTime?.includes('Early')
+                                    booking.checkInTime?.startsWith(
+                                      'Before 11:00 AM'
+                                    ) ||
+                                    booking.checkInTime?.includes('Early') ||
+                                    booking.checkInTime?.includes(
+                                      '11:00 AM – 1:00 PM'
+                                    )
                                       ? 'font-semibold text-terracotta-700'
                                       : ''
                                   }
@@ -682,7 +688,13 @@ export function AdminBookingsPage() {
                                 <Clock className="mt-0.5 h-3 w-3 shrink-0 text-forest/60" />
                                 <span
                                   className={
-                                    booking.checkOutTime?.includes('Late')
+                                    booking.checkOutTime?.startsWith(
+                                      'After 2:00 PM'
+                                    ) ||
+                                    booking.checkOutTime?.includes('Late') ||
+                                    booking.checkOutTime?.includes(
+                                      '12:00 PM – 2:00 PM'
+                                    )
                                       ? 'font-semibold text-terracotta-700'
                                       : ''
                                   }

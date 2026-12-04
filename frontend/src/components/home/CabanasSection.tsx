@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import {
   AlertCircle,
+  ArrowRight,
   BedDouble,
   Bell,
   CalendarCheck,
@@ -67,6 +68,35 @@ const getCleanUpcomingDescription = (cabana: Cabana): string => {
   return trimmed;
 };
 
+const SHORT_MONTH_DAY_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+});
+
+const SHORT_MONTH_DAY_YEAR_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+});
+
+const parseLocalIsoDate = (iso: string): Date | null => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return null;
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+};
+
+const formatBannerDateRange = (checkIn: string, checkOut: string): string => {
+  const start = parseLocalIsoDate(checkIn);
+  const end = parseLocalIsoDate(checkOut);
+  if (!start || !end) return `${checkIn} – ${checkOut}`;
+
+  if (start.getFullYear() === end.getFullYear()) {
+    return `${SHORT_MONTH_DAY_FORMATTER.format(start)} – ${SHORT_MONTH_DAY_YEAR_FORMATTER.format(end)}`;
+  }
+
+  return `${SHORT_MONTH_DAY_YEAR_FORMATTER.format(start)} – ${SHORT_MONTH_DAY_YEAR_FORMATTER.format(end)}`;
+};
+
 interface CabanasSectionProps {
   cabanas: Cabana[];
   isLoading: boolean;
@@ -74,6 +104,7 @@ interface CabanasSectionProps {
   onRetry: () => void;
   activeSearch: AvailabilitySearch | null;
   onClearSearch: () => void;
+  onContinueBooking: () => void;
   onViewDetails: (cabana: Cabana) => void;
   onBookCabana: (cabana: Cabana) => void;
 }
@@ -85,6 +116,7 @@ export function CabanasSection({
   onRetry,
   activeSearch,
   onClearSearch,
+  onContinueBooking,
   onViewDetails,
   onBookCabana,
 }: CabanasSectionProps) {
@@ -123,33 +155,69 @@ export function CabanasSection({
           </p>
         </motion.div>
 
-        {/* Active Hero Search Ribbon */}
+        {/* Active Hero Search / Draft Resume Banner */}
         {activeSearch && nights > 0 && (
           <motion.div
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mx-auto mt-8 flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-terracotta/30 bg-terracotta-50 px-5 py-3.5 text-sm text-forest"
+            role="button"
+            tabIndex={0}
+            onClick={onContinueBooking}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onContinueBooking();
+              }
+            }}
+            aria-label="Continue your selected booking"
+            className="group mx-auto mt-8 flex max-w-3xl cursor-pointer flex-wrap items-center justify-between gap-3 rounded-2xl border border-terracotta/35 bg-terracotta-50 px-5 py-3.5 text-sm text-forest shadow-luxury-sm transition-all duration-200 hover:border-terracotta/65 hover:shadow-luxury focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
           >
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-terracotta-600" />
-              <span>
-                Checking stays for{' '}
-                <strong>
-                  {activeSearch.checkIn} → {activeSearch.checkOut}
-                </strong>{' '}
-                ({nights} {nights === 1 ? 'night' : 'nights'} &middot;{' '}
-                {activeSearch.guests}{' '}
-                {activeSearch.guests === 1 ? 'guest' : 'guests'})
+              <span className="leading-snug">
+                <strong className="font-semibold text-forest">
+                  {formatBannerDateRange(
+                    activeSearch.checkIn,
+                    activeSearch.checkOut
+                  )}
+                </strong>
+                <span className="mx-1.5 text-terracotta/70">&bull;</span>
+                <span>
+                  {nights} {nights === 1 ? 'night' : 'nights'}
+                </span>
+                <span className="mx-1.5 text-terracotta/70">&bull;</span>
+                <span>
+                  {activeSearch.guests}{' '}
+                  {activeSearch.guests === 1 ? 'guest' : 'guests'}
+                </span>
               </span>
             </div>
-            <button
-              type="button"
-              onClick={onClearSearch}
-              className="inline-flex items-center gap-1 rounded-full border border-forest/15 bg-white px-3 py-1 text-xs font-medium text-forest hover:bg-cream-soft"
-            >
-              <X className="h-3 w-3" />
-              Clear
-            </button>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onContinueBooking();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-forest px-4 py-1.5 text-xs font-semibold tracking-wide text-cream shadow-sm transition-all duration-200 hover:bg-forest-700"
+              >
+                <span>Continue Booking</span>
+                <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClearSearch();
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-forest/15 bg-white px-3 py-1.5 text-xs font-medium text-forest transition-colors hover:bg-cream-soft"
+              >
+                <X className="h-3 w-3" />
+                Clear
+              </button>
+            </div>
           </motion.div>
         )}
 
