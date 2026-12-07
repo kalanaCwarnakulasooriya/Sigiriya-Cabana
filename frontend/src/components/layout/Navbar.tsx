@@ -96,7 +96,7 @@ export function Navbar() {
                 handleNavClick('home');
               }
             }}
-            aria-label="Sigiriya Cabana Home"
+            aria-label="Jungle Life Home"
             className="focus:outline-none"
           >
             <BrandLogo variant={useLightTheme ? 'light' : 'dark'} />
@@ -196,7 +196,7 @@ export function Navbar() {
             >
               <div>
                 <div className="flex items-center justify-between border-b border-forest/10 pb-5">
-                  <BrandLogo variant="dark" showSubtext={false} />
+                  <BrandLogo variant="dark" size="sm" />
                   <button
                     type="button"
                     onClick={() => setIsMobileMenuOpen(false)}

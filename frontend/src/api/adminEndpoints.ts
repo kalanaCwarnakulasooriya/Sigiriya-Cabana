@@ -1,5 +1,7 @@
 import apiClient from './client';
 import type {
+  AdminRole,
+  AdminStatus,
   AdminUser,
   ApiResponse,
   Attraction,
@@ -11,12 +13,48 @@ import type {
   ExperienceIconKey,
   GalleryCategory,
   GalleryItem,
+  HumanChallengeData,
+  SecurityAuditCategory,
+  SecurityAuditLogEntry,
   SiteSettings,
 } from '@/types';
 
-export interface LoginResponseData {
-  token: string;
-  admin: AdminUser;
+export interface LoginPayload {
+  username: string;
+  password: string;
+  challengeToken: string;
+  challengeAnswer: string;
+  honeypot?: string;
+}
+
+export type LoginResponseData =
+  | {
+      requiresPasswordChange?: false;
+      admin: AdminUser;
+    }
+  | {
+      requiresPasswordChange: true;
+      username: string;
+      fullName?: string;
+    };
+
+export interface ForgotPasswordPayload {
+  identifier: string;
+  challengeToken: string;
+  challengeAnswer: string;
+  honeypot?: string;
+}
+
+export interface ForgotPasswordResponseData {
+  message: string;
+  expiresInMinutes: number;
+  devNotice?: string;
+}
+
+export interface ResetPasswordPayload {
+  identifier: string;
+  otp: string;
+  newPassword: string;
 }
 
 export interface UploadedFileData {
@@ -52,6 +90,9 @@ export interface CreateManualBlockPayload {
 export interface UpdateSettingsPayload {
   usdToLkrRate: number;
   whatsappNumber: string;
+  whatsappReservations: string;
+  whatsappHelp: string;
+  whatsappGulf: string;
   contactEmail: string;
   heroTitle: string;
   heroSubtitle: string;
@@ -98,16 +139,39 @@ export interface UpsertGalleryItemPayload {
   sortOrder?: number;
 }
 
-// ---------- Auth ----------
+// ---------- Auth & Security ----------
+export const fetchHumanChallenge = async (): Promise<HumanChallengeData> => {
+  const { data } = await apiClient.get<ApiResponse<HumanChallengeData>>(
+    '/auth/challenge'
+  );
+  return data.data;
+};
+
 export const adminLogin = async (
-  username: string,
-  password: string
+  payload: LoginPayload
 ): Promise<LoginResponseData> => {
   const { data } = await apiClient.post<ApiResponse<LoginResponseData>>(
     '/auth/login',
-    { username, password }
+    payload
   );
   return data.data;
+};
+
+export const completeFirstLoginPassword = async (
+  newPassword: string
+): Promise<string> => {
+  const { data } = await apiClient.post<{ success: boolean; message: string }>(
+    '/auth/first-login-password',
+    { newPassword }
+  );
+  return (
+    data.message ||
+    'Your new password is set. Please sign in with your new password to continue.'
+  );
+};
+
+export const adminLogout = async (): Promise<void> => {
+  await apiClient.post('/auth/logout');
 };
 
 export const fetchCurrentAdmin = async (): Promise<AdminUser> => {
@@ -126,6 +190,130 @@ export const changeAdminPassword = async (
     { currentPassword, newPassword }
   );
   return data.message;
+};
+
+export const requestPasswordResetOtp = async (
+  payload: ForgotPasswordPayload
+): Promise<ForgotPasswordResponseData> => {
+  const { data } = await apiClient.post<
+    ApiResponse<{ expiresInMinutes: number; devNotice?: string }> & {
+      message?: string;
+    }
+  >('/auth/forgot-password', payload);
+  return {
+    message:
+      data.message ||
+      'If an account matches that username or email, a 6-digit OTP has been issued.',
+    expiresInMinutes: data.data?.expiresInMinutes ?? 10,
+    devNotice: data.data?.devNotice,
+  };
+};
+
+export const resetAdminPassword = async (
+  payload: ResetPasswordPayload
+): Promise<string> => {
+  const { data } = await apiClient.post<{ success: boolean; message: string }>(
+    '/auth/reset-password',
+    payload
+  );
+  return data.message;
+};
+
+export const fetchSecurityAuditLogs = async (
+  limit = 25,
+  category: SecurityAuditCategory = 'all'
+): Promise<SecurityAuditLogEntry[]> => {
+  const { data } = await apiClient.get<ApiResponse<SecurityAuditLogEntry[]>>(
+    '/auth/audit-logs',
+    { params: { limit, category } }
+  );
+  return data.data;
+};
+
+// ---------- Team & Admin Users (RBAC — Super Admin only) ----------
+export interface CreateAdminUserPayload {
+  fullName: string;
+  username: string;
+  email: string;
+  role: AdminRole;
+  temporaryPassword: string;
+}
+
+export interface UpdateAdminUserPayload {
+  fullName?: string;
+  email?: string;
+  role?: AdminRole;
+  status?: AdminStatus;
+}
+
+export const fetchAdminUsers = async (): Promise<AdminUser[]> => {
+  const { data } = await apiClient.get<ApiResponse<AdminUser[]>>('/users');
+  return data.data;
+};
+
+export interface CreateAdminUserResponse {
+  user: AdminUser;
+  message: string;
+  emailDelivery: {
+    deliveredVia: 'smtp' | 'console';
+    recipientEmail: string;
+  };
+}
+
+export const createAdminUser = async (
+  payload: CreateAdminUserPayload
+): Promise<CreateAdminUserResponse> => {
+  const { data } = await apiClient.post<
+    ApiResponse<AdminUser> & {
+      emailDelivery?: {
+        deliveredVia: 'smtp' | 'console';
+        recipientEmail: string;
+      };
+    }
+  >('/users', payload);
+  return {
+    user: data.data,
+    message: data.message || 'Admin user created successfully.',
+    emailDelivery: data.emailDelivery ?? {
+      deliveredVia: 'console',
+      recipientEmail: payload.email,
+    },
+  };
+};
+
+export const updateAdminUser = async (
+  id: string,
+  payload: UpdateAdminUserPayload
+): Promise<{ user: AdminUser; message: string }> => {
+  const { data } = await apiClient.patch<ApiResponse<AdminUser>>(
+    `/users/${encodeURIComponent(id)}`,
+    payload
+  );
+  return {
+    user: data.data,
+    message: data.message || 'Admin user updated successfully.',
+  };
+};
+
+export const resetAdminUserPassword = async (
+  id: string,
+  temporaryPassword: string
+): Promise<{ user: AdminUser; message: string }> => {
+  const { data } = await apiClient.post<ApiResponse<AdminUser>>(
+    `/users/${encodeURIComponent(id)}/reset-password`,
+    { temporaryPassword }
+  );
+  return {
+    user: data.data,
+    message: data.message || 'User password reset successfully.',
+  };
+};
+
+export const deleteAdminUser = async (id: string): Promise<string> => {
+  const { data } = await apiClient.delete<{ success: boolean; message: string }>(
+    `/users/${encodeURIComponent(id)}`
+  );
+  return data.message || 'Admin user deleted.';
 };
 
 // ---------- Cabanas ----------

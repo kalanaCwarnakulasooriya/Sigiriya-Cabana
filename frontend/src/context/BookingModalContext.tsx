@@ -61,12 +61,9 @@ const readStoredDraft = (): BookingDraft | null => {
         typeof parsed.checkOutTime === 'string' ? parsed.checkOutTime : '',
       adults:
         typeof parsed.adults === 'number' && parsed.adults >= 1
-          ? parsed.adults
+          ? Math.min(2, parsed.adults)
           : 2,
-      children:
-        typeof parsed.children === 'number' && parsed.children >= 0
-          ? parsed.children
-          : 0,
+      children: 0,
       guestName: typeof parsed.guestName === 'string' ? parsed.guestName : '',
       guestEmail:
         typeof parsed.guestEmail === 'string' ? parsed.guestEmail : '',

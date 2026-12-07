@@ -161,7 +161,7 @@ export function AdminDashboardPage() {
             Dashboard
           </h1>
           <p className="mt-1 text-sm text-charcoal-muted">
-            Live snapshot of your 3-cabana Sigiriya sanctuary.
+            Live snapshot of Jungle Life — your 3-cabana sanctuary in Sigiriya.
           </p>
         </div>
 
@@ -389,15 +389,17 @@ export function AdminDashboardPage() {
                             )}
                             Approve
                           </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleReject(booking)}
-                            className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                            Reject
-                          </button>
+                          {booking.paymentStatus !== 'paid' && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleReject(booking)}
+                              className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              Reject
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

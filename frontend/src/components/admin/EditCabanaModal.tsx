@@ -39,13 +39,14 @@ interface EditCabanaModalProps {
 
 const PRESET_AMENITIES = [
   'Private Plunge Pool',
-  'Sigiriya Rock View Deck',
+  'Private Forest Veranda',
+  'Lush Jungle Garden View',
   'Solar-Powered Whisper A/C',
   'High-Speed Starlink Wi-Fi',
   'Outdoor Monsoon Rain Shower',
   'Hot Water',
   'King Four-Poster Organic Linen Bed',
-  'Private Balcony / Veranda',
+  'Ground-Level Garden Deck',
   'Complimentary Morning Ceylon Bed Tea',
   'Artisanal Ceylon Tea & Espresso Bar',
   'Complimentary Bicycles',
@@ -65,14 +66,17 @@ export function EditCabanaModal({
   onSaved,
 }: EditCabanaModalProps) {
   const { usdToLkrRate } = useCurrency();
+  const liveRateRef = useRef(usdToLkrRate);
+  liveRateRef.current = usdToLkrRate;
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isCreateMode = !cabana;
 
   const [name, setName] = useState('');
   const [tagline, setTagline] = useState('');
   const [description, setDescription] = useState('');
-  const [priceUSD, setPriceUSD] = useState(0);
-  const [priceLKR, setPriceLKR] = useState(0);
+  const [priceUSD, setPriceUSD] = useState('');
+  const [priceLKR, setPriceLKR] = useState('');
   const [maxGuests, setMaxGuests] = useState(2);
   const [status, setStatus] = useState<CabanaStatus>('Available');
   const [amenities, setAmenities] = useState<string[]>([]);
@@ -87,12 +91,14 @@ export function EditCabanaModal({
   useEffect(() => {
     if (!isOpen) return;
 
+    const rate = liveRateRef.current > 0 ? liveRateRef.current : 300;
+
     if (cabana) {
       setName(cabana.name);
       setTagline(cabana.tagline);
       setDescription(normalizeCabanaDescription(cabana.description));
-      setPriceUSD(cabana.priceUSD);
-      setPriceLKR(Math.round(cabana.priceUSD * usdToLkrRate));
+      setPriceUSD(String(cabana.priceUSD));
+      setPriceLKR(String(Math.round(cabana.priceUSD * rate)));
       setMaxGuests(cabana.maxGuests);
       setStatus(cabana.status);
       setAmenities((cabana.amenities || []).map(normalizeAmenityLabel));
@@ -101,8 +107,8 @@ export function EditCabanaModal({
       setName('');
       setTagline('');
       setDescription('');
-      setPriceUSD(240);
-      setPriceLKR(Math.round(240 * usdToLkrRate));
+      setPriceUSD('240');
+      setPriceLKR(String(Math.round(240 * rate)));
       setMaxGuests(2);
       setStatus('Available');
       setAmenities([
@@ -126,7 +132,31 @@ export function EditCabanaModal({
       document.body.style.overflow = '';
       window.removeEventListener('keydown', onKey);
     };
-  }, [isOpen, cabana, onClose, usdToLkrRate]);
+  }, [isOpen, cabana, onClose]);
+
+  const handleUsdChange = (rawUsd: string) => {
+    setPriceUSD(rawUsd);
+    if (rawUsd.trim() === '') {
+      setPriceLKR('');
+      return;
+    }
+    const parsedUsd = Number(rawUsd);
+    if (Number.isFinite(parsedUsd) && parsedUsd >= 0 && usdToLkrRate > 0) {
+      setPriceLKR(String(Math.round(parsedUsd * usdToLkrRate)));
+    }
+  };
+
+  const handleLkrChange = (rawLkr: string) => {
+    setPriceLKR(rawLkr);
+    if (rawLkr.trim() === '') {
+      setPriceUSD('');
+      return;
+    }
+    const parsedLkr = Number(rawLkr);
+    if (Number.isFinite(parsedLkr) && parsedLkr >= 0 && usdToLkrRate > 0) {
+      setPriceUSD(String(Number((parsedLkr / usdToLkrRate).toFixed(2))));
+    }
+  };
 
   const allChecklistOptions = Array.from(
     new Set([...PRESET_AMENITIES, ...amenities])
@@ -211,14 +241,31 @@ export function EditCabanaModal({
       return;
     }
 
+    const parsedUsd = Number(priceUSD);
+    if (
+      priceUSD.trim() === '' ||
+      !Number.isFinite(parsedUsd) ||
+      parsedUsd < 0
+    ) {
+      setError('Please enter a valid nightly rate in USD.');
+      return;
+    }
+
+    const parsedLkr =
+      priceLKR.trim() !== '' &&
+      Number.isFinite(Number(priceLKR)) &&
+      Number(priceLKR) >= 0
+        ? Math.round(Number(priceLKR))
+        : Math.round(parsedUsd * usdToLkrRate);
+
     setIsSaving(true);
     try {
       const payload = {
         name: name.trim(),
         tagline: tagline.trim(),
         description: description.trim(),
-        priceUSD: Number(priceUSD),
-        priceLKR: Number(priceLKR) || Math.round(Number(priceUSD) * usdToLkrRate),
+        priceUSD: Number(parsedUsd.toFixed(2)),
+        priceLKR: parsedLkr,
         maxGuests: Number(maxGuests),
         status,
         amenities,
@@ -349,68 +396,64 @@ export function EditCabanaModal({
               </div>
 
               {/* Pricing & Capacity */}
-              <div className="grid gap-4 rounded-2xl border border-forest/10 bg-white p-4 sm:grid-cols-3">
-                <label className="block">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
-                    Nightly Rate (USD $)
+              <div className="rounded-2xl border border-forest/10 bg-white p-4 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/75">
+                    Pricing &amp; Capacity (Two-Way USD ↔ LKR Sync)
                   </span>
-                  <input
-                    type="number"
-                    min={0}
-                    step="1"
-                    required
-                    value={priceUSD}
-                    onChange={(e) => {
-                      const nextUsd = Number(e.target.value);
-                      setPriceUSD(nextUsd);
-                      if (Number.isFinite(nextUsd) && nextUsd >= 0) {
-                        setPriceLKR(Math.round(nextUsd * usdToLkrRate));
-                      }
-                    }}
-                    className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2 text-sm font-semibold text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-                  />
-                </label>
+                  <span className="inline-flex items-center rounded-full border border-terracotta/25 bg-cream px-2.5 py-0.5 text-[11px] font-medium text-terracotta-700">
+                    Live Rate: 1 USD = Rs. {usdToLkrRate.toFixed(2)}
+                  </span>
+                </div>
 
-                <label className="block">
-                  <div className="flex items-center justify-between">
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label className="block">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
+                      Nightly Rate (USD $)
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      required
+                      value={priceUSD}
+                      onChange={(e) => handleUsdChange(e.target.value)}
+                      placeholder="240"
+                      className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2 text-sm font-semibold text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block">
                     <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
                       Nightly Rate (LKR Rs.)
                     </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPriceLKR(Math.round(priceUSD * usdToLkrRate))
-                      }
-                      className="text-[10px] font-semibold text-terracotta-700 hover:underline"
-                    >
-                      Auto ({usdToLkrRate.toFixed(2)}x)
-                    </button>
-                  </div>
-                  <input
-                    type="number"
-                    min={0}
-                    step="100"
-                    required
-                    value={priceLKR}
-                    onChange={(e) => setPriceLKR(Number(e.target.value))}
-                    className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2 text-sm font-semibold text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-                  />
-                </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      required
+                      value={priceLKR}
+                      onChange={(e) => handleLkrChange(e.target.value)}
+                      placeholder={String(Math.round(240 * usdToLkrRate))}
+                      className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2 text-sm font-semibold text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                    />
+                  </label>
 
-                <label className="block">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
-                    Max Guests
-                  </span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    required
-                    value={maxGuests}
-                    onChange={(e) => setMaxGuests(Number(e.target.value))}
-                    className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2 text-sm font-semibold text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-                  />
-                </label>
+                  <label className="block">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
+                      Max Guests
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      required
+                      value={maxGuests}
+                      onChange={(e) => setMaxGuests(Number(e.target.value))}
+                      className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2 text-sm font-semibold text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                    />
+                  </label>
+                </div>
               </div>
 
               {/* Amenities Checklist */}

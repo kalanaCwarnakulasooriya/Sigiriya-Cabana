@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -29,6 +30,10 @@ export interface LuxurySelectProps<T extends string | number = string> {
   className?: string;
   id?: string;
   disabled?: boolean;
+  openOnHover?: boolean;
+  hoverCloseDelayMs?: number;
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 interface MenuCoords {
@@ -51,24 +56,54 @@ export function LuxurySelect<T extends string | number = string>({
   className = '',
   id,
   disabled = false,
+  openOnHover = true,
+  hoverCloseDelayMs = 150,
+  isOpen,
+  onOpenChange,
 }: LuxurySelectProps<T>) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = isOpen !== undefined ? isOpen : internalOpen;
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
   const [coords, setCoords] = useState<MenuCoords | null>(null);
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const openedByHoverAtRef = useRef<number>(0);
 
   const selectedIndex = options.findIndex((opt) => opt.value === value);
   const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : null;
 
-  const closeMenu = useCallback((returnFocus = false) => {
-    setOpen(false);
-    setHighlightedIndex(-1);
-    if (returnFocus) {
-      triggerRef.current?.focus({ preventScroll: true });
+  const cancelCloseTimer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
     }
   }, []);
+
+  useEffect(() => () => cancelCloseTimer(), [cancelCloseTimer]);
+
+  const setOpenState = useCallback(
+    (next: boolean) => {
+      if (isOpen === undefined) {
+        setInternalOpen(next);
+      }
+      onOpenChange?.(next);
+    },
+    [isOpen, onOpenChange]
+  );
+
+  const closeMenu = useCallback(
+    (returnFocus = false) => {
+      cancelCloseTimer();
+      setOpenState(false);
+      setHighlightedIndex(-1);
+      if (returnFocus) {
+        triggerRef.current?.focus({ preventScroll: true });
+      }
+    },
+    [cancelCloseTimer, setOpenState]
+  );
 
   const findNextEnabledIndex = useCallback(
     (startIndex: number, step: 1 | -1): number => {
@@ -87,14 +122,61 @@ export function LuxurySelect<T extends string | number = string>({
 
   const openMenu = useCallback(() => {
     if (disabled) return;
-    setOpen(true);
+    cancelCloseTimer();
+    setOpenState(true);
     if (selectedIndex >= 0 && !options[selectedIndex]?.disabled) {
       setHighlightedIndex(selectedIndex);
     } else {
       const firstEnabled = options.findIndex((opt) => !opt.disabled);
       setHighlightedIndex(firstEnabled);
     }
-  }, [disabled, selectedIndex, options]);
+  }, [disabled, cancelCloseTimer, setOpenState, selectedIndex, options]);
+
+  const handlePointerEnterTrigger = (
+    e: ReactPointerEvent<HTMLButtonElement>
+  ) => {
+    if (!openOnHover || disabled || e.pointerType !== 'mouse') return;
+    cancelCloseTimer();
+    if (!open) {
+      openedByHoverAtRef.current = Date.now();
+      openMenu();
+    }
+  };
+
+  const scheduleHoverClose = useCallback(() => {
+    if (!openOnHover) return;
+    cancelCloseTimer();
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setOpenState(false);
+      setHighlightedIndex(-1);
+    }, hoverCloseDelayMs);
+  }, [openOnHover, cancelCloseTimer, setOpenState, hoverCloseDelayMs]);
+
+  const handlePointerLeave = (
+    e: ReactPointerEvent<HTMLButtonElement | HTMLDivElement>
+  ) => {
+    if (!openOnHover || e.pointerType !== 'mouse') return;
+    scheduleHoverClose();
+  };
+
+  const handlePointerEnterMenu = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!openOnHover || e.pointerType !== 'mouse') return;
+    cancelCloseTimer();
+  };
+
+  const handleTriggerClick = () => {
+    cancelCloseTimer();
+    if (open) {
+      if (Date.now() - openedByHoverAtRef.current < 350) {
+        return;
+      }
+      closeMenu(false);
+    } else {
+      openedByHoverAtRef.current = 0;
+      openMenu();
+    }
+  };
 
   const updatePosition = useCallback(() => {
     const triggerEl = triggerRef.current;
@@ -255,6 +337,8 @@ export function LuxurySelect<T extends string | number = string>({
                 id={listboxId}
                 role="listbox"
                 aria-label={label || placeholder}
+                onPointerEnter={handlePointerEnterMenu}
+                onPointerLeave={handlePointerLeave}
                 initial={{
                   opacity: 0,
                   y: coords.placement === 'bottom' ? -6 : 6,
@@ -332,7 +416,9 @@ export function LuxurySelect<T extends string | number = string>({
           id={id}
           type="button"
           disabled={disabled}
-          onClick={() => (open ? closeMenu(false) : openMenu())}
+          onClick={handleTriggerClick}
+          onPointerEnter={handlePointerEnterTrigger}
+          onPointerLeave={handlePointerLeave}
           onKeyDown={handleTriggerKeyDown}
           aria-haspopup="listbox"
           aria-expanded={open}
@@ -383,7 +469,9 @@ export function LuxurySelect<T extends string | number = string>({
         id={id}
         type="button"
         disabled={disabled}
-        onClick={() => (open ? closeMenu(false) : openMenu())}
+        onClick={handleTriggerClick}
+        onPointerEnter={handlePointerEnterTrigger}
+        onPointerLeave={handlePointerLeave}
         onKeyDown={handleTriggerKeyDown}
         aria-haspopup="listbox"
         aria-expanded={open}

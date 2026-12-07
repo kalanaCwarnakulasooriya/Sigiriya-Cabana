@@ -1,6 +1,9 @@
+import type { ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { getDefaultAdminRoute, hasRoleAccess } from '@/utils/rbac';
+import type { AdminRole } from '@/types';
 
 export function ProtectedAdminRoute() {
   const { isAuthenticated, isLoading } = useAdminAuth();
@@ -28,4 +31,26 @@ export function ProtectedAdminRoute() {
   }
 
   return <Outlet />;
+}
+
+interface RoleProtectedRouteProps {
+  allowedRoles: readonly AdminRole[];
+  children: ReactNode;
+}
+
+export function RoleProtectedRoute({
+  allowedRoles,
+  children,
+}: RoleProtectedRouteProps) {
+  const { admin } = useAdminAuth();
+
+  if (!admin) {
+    return <Navigate to="/admin/login" replace />;
+  }
+
+  if (!hasRoleAccess(admin.role, allowedRoles)) {
+    return <Navigate to={getDefaultAdminRoute(admin.role)} replace />;
+  }
+
+  return <>{children}</>;
 }

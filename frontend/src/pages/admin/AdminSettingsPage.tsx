@@ -33,7 +33,15 @@ export function AdminSettingsPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [usdToLkrRate, setUsdToLkrRate] = useState(settings.usdToLkrRate);
-  const [whatsappNumber, setWhatsappNumber] = useState(settings.whatsappNumber);
+  const [whatsappReservations, setWhatsappReservations] = useState(
+    settings.whatsappReservations || settings.whatsappNumber
+  );
+  const [whatsappHelp, setWhatsappHelp] = useState(
+    settings.whatsappHelp || settings.whatsappNumber
+  );
+  const [whatsappGulf, setWhatsappGulf] = useState(
+    settings.whatsappGulf || settings.whatsappNumber
+  );
   const [contactEmail, setContactEmail] = useState(settings.contactEmail);
   const [heroTitle, setHeroTitle] = useState(settings.heroTitle);
   const [heroSubtitle, setHeroSubtitle] = useState(settings.heroSubtitle);
@@ -69,7 +77,11 @@ export function AdminSettingsPage() {
         ? Number(activeLiveRate.toFixed(2))
         : settings.usdToLkrRate
     );
-    setWhatsappNumber(settings.whatsappNumber);
+    setWhatsappReservations(
+      settings.whatsappReservations || settings.whatsappNumber
+    );
+    setWhatsappHelp(settings.whatsappHelp || settings.whatsappNumber);
+    setWhatsappGulf(settings.whatsappGulf || settings.whatsappNumber);
     setContactEmail(settings.contactEmail);
     setHeroTitle(settings.heroTitle);
     setHeroSubtitle(settings.heroSubtitle);
@@ -166,7 +178,10 @@ export function AdminSettingsPage() {
     try {
       await updateSiteSettings({
         usdToLkrRate: Number(usdToLkrRate),
-        whatsappNumber: whatsappNumber.trim(),
+        whatsappNumber: whatsappReservations.trim(),
+        whatsappReservations: whatsappReservations.trim(),
+        whatsappHelp: whatsappHelp.trim(),
+        whatsappGulf: whatsappGulf.trim(),
         contactEmail: contactEmail.trim(),
         heroTitle: heroTitle.trim(),
         heroSubtitle: heroSubtitle.trim(),
@@ -235,7 +250,7 @@ export function AdminSettingsPage() {
               </button>
             </div>
 
-            <div className="mt-6 grid gap-5 sm:grid-cols-3">
+            <div className="mt-6 grid gap-5 sm:grid-cols-2">
               <label className="block">
                 <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-forest/80">
                   <DollarSign className="h-3.5 w-3.5 text-terracotta" />
@@ -259,24 +274,6 @@ export function AdminSettingsPage() {
 
               <label className="block">
                 <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-forest/80">
-                  <MessageCircle className="h-3.5 w-3.5 text-terracotta" />
-                  WhatsApp Number *
-                </span>
-                <input
-                  type="text"
-                  required
-                  value={whatsappNumber}
-                  onChange={(e) => setWhatsappNumber(e.target.value)}
-                  placeholder="+94771234567"
-                  className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-                />
-                <span className="mt-1 block text-[11px] text-charcoal-muted">
-                  Include country code (e.g., +94...)
-                </span>
-              </label>
-
-              <label className="block">
-                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-forest/80">
                   <Mail className="h-3.5 w-3.5 text-terracotta" />
                   Contact Email *
                 </span>
@@ -285,9 +282,68 @@ export function AdminSettingsPage() {
                   required
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
-                  placeholder="reservations@sigiriyacabana.lk"
+                  placeholder="reservations@junglelifesigiriya.com"
                   className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
                 />
+                <span className="mt-1 block text-[11px] text-charcoal-muted">
+                  Shown on Footer, Contact section, and Booking Receipts
+                </span>
+              </label>
+            </div>
+
+            <div className="mt-5 grid gap-5 border-t border-forest/10 pt-5 sm:grid-cols-3">
+              <label className="block">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-forest/80">
+                  <MessageCircle className="h-3.5 w-3.5 text-terracotta" />
+                  Reservations &amp; Info *
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={whatsappReservations}
+                  onChange={(e) => setWhatsappReservations(e.target.value)}
+                  placeholder="+94771234567"
+                  className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                />
+                <span className="mt-1 block text-[11px] text-charcoal-muted">
+                  Primary WhatsApp for bookings (include country code)
+                </span>
+              </label>
+
+              <label className="block">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-forest/80">
+                  <MessageCircle className="h-3.5 w-3.5 text-terracotta" />
+                  Guest Help &amp; Support *
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={whatsappHelp}
+                  onChange={(e) => setWhatsappHelp(e.target.value)}
+                  placeholder="+94771234567"
+                  className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                />
+                <span className="mt-1 block text-[11px] text-charcoal-muted">
+                  On-property assistance &amp; guest care line
+                </span>
+              </label>
+
+              <label className="block">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-forest/80">
+                  <MessageCircle className="h-3.5 w-3.5 text-terracotta" />
+                  Gulf &amp; Middle East *
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={whatsappGulf}
+                  onChange={(e) => setWhatsappGulf(e.target.value)}
+                  placeholder="+94771234567"
+                  className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                />
+                <span className="mt-1 block text-[11px] text-charcoal-muted">
+                  Dedicated Gulf &amp; Middle East inquiries line
+                </span>
               </label>
             </div>
           </div>
@@ -388,7 +444,7 @@ export function AdminSettingsPage() {
                   type="url"
                   value={instagramUrl}
                   onChange={(e) => setInstagramUrl(e.target.value)}
-                  placeholder="https://instagram.com/sigiriyacabana"
+                  placeholder="https://instagram.com/junglelifesigiriya"
                   className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
                 />
               </label>
@@ -402,7 +458,7 @@ export function AdminSettingsPage() {
                   type="url"
                   value={facebookUrl}
                   onChange={(e) => setFacebookUrl(e.target.value)}
-                  placeholder="https://facebook.com/sigiriyacabana"
+                  placeholder="https://facebook.com/junglelifesigiriya"
                   className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
                 />
               </label>

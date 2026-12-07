@@ -1,12 +1,21 @@
-import { Suspense, lazy } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Suspense, lazy, useEffect } from 'react';
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { SettingsProvider } from '@/context/SettingsContext';
 import { CurrencyProvider } from '@/context/CurrencyContext';
 import { BookingModalProvider } from '@/context/BookingModalContext';
 import { AdminAuthProvider } from '@/context/AdminAuthContext';
 import { PublicLayout } from '@/components/layout/PublicLayout';
-import { ProtectedAdminRoute } from '@/components/admin/ProtectedAdminRoute';
+import {
+  ProtectedAdminRoute,
+  RoleProtectedRoute,
+} from '@/components/admin/ProtectedAdminRoute';
 import { Home } from '@/pages/Home';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 
@@ -51,6 +60,11 @@ const AdminSettingsPage = lazy(() =>
     default: m.AdminSettingsPage,
   }))
 );
+const AdminUsersSecurityPage = lazy(() =>
+  import('@/pages/admin/AdminUsersSecurityPage').then((m) => ({
+    default: m.AdminUsersSecurityPage,
+  }))
+);
 
 function RouteLoadingFallback() {
   return (
@@ -60,6 +74,40 @@ function RouteLoadingFallback() {
   );
 }
 
+const PUBLIC_SITE_TITLE = 'Jungle Life | Eco-Luxury Sanctuary in Sigiriya';
+
+const ROUTE_TITLES: Record<string, string> = {
+  '/': PUBLIC_SITE_TITLE,
+  '/admin/login': 'Admin Sign In | Jungle Life — Sigiriya',
+  '/admin': 'Dashboard | Jungle Life Admin',
+  '/admin/cabanas': 'Cabanas | Jungle Life Admin',
+  '/admin/bookings': 'Bookings & Calendar | Jungle Life Admin',
+  '/admin/experiences': 'Attractions & Add-ons | Jungle Life Admin',
+  '/admin/attractions': 'Attractions & Add-ons | Jungle Life Admin',
+  '/admin/gallery': 'Gallery | Jungle Life Admin',
+  '/admin/settings': 'Settings | Jungle Life Admin',
+  '/admin/security': 'Users & Security | Jungle Life Admin',
+};
+
+function RouteTitleSync() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const normalizedPath =
+      pathname.length > 1 && pathname.endsWith('/')
+        ? pathname.slice(0, -1)
+        : pathname;
+
+    document.title =
+      ROUTE_TITLES[normalizedPath] ??
+      (normalizedPath.startsWith('/admin')
+        ? 'Property Console | Jungle Life Admin'
+        : 'Page Not Found | Jungle Life');
+  }, [pathname]);
+
+  return null;
+}
+
 export function App() {
   return (
     <SettingsProvider>
@@ -67,6 +115,7 @@ export function App() {
         <AdminAuthProvider>
           <BookingModalProvider>
             <BrowserRouter>
+              <RouteTitleSync />
               <Suspense fallback={<RouteLoadingFallback />}>
                 <Routes>
                   {/* Public Eco-Luxury Resort Website */}
@@ -78,22 +127,85 @@ export function App() {
                   {/* Admin Login */}
                   <Route path="/admin/login" element={<AdminLoginPage />} />
 
-                  {/* Protected Admin Panel */}
+                  {/* Protected Admin Panel with Role-Based Access Control */}
                   <Route element={<ProtectedAdminRoute />}>
                     <Route path="/admin" element={<AdminLayout />}>
-                      <Route index element={<AdminDashboardPage />} />
-                      <Route path="cabanas" element={<AdminCabanasPage />} />
-                      <Route path="bookings" element={<AdminBookingsPage />} />
+                      <Route
+                        index
+                        element={
+                          <RoleProtectedRoute
+                            allowedRoles={['super_admin', 'reservation_manager']}
+                          >
+                            <AdminDashboardPage />
+                          </RoleProtectedRoute>
+                        }
+                      />
+                      <Route
+                        path="cabanas"
+                        element={
+                          <RoleProtectedRoute
+                            allowedRoles={['super_admin', 'reservation_manager']}
+                          >
+                            <AdminCabanasPage />
+                          </RoleProtectedRoute>
+                        }
+                      />
+                      <Route
+                        path="bookings"
+                        element={
+                          <RoleProtectedRoute
+                            allowedRoles={['super_admin', 'reservation_manager']}
+                          >
+                            <AdminBookingsPage />
+                          </RoleProtectedRoute>
+                        }
+                      />
                       <Route
                         path="experiences"
-                        element={<AdminExperiencesPage />}
+                        element={
+                          <RoleProtectedRoute
+                            allowedRoles={['super_admin', 'content_editor']}
+                          >
+                            <AdminExperiencesPage />
+                          </RoleProtectedRoute>
+                        }
                       />
                       <Route
                         path="attractions"
-                        element={<AdminExperiencesPage />}
+                        element={
+                          <RoleProtectedRoute
+                            allowedRoles={['super_admin', 'content_editor']}
+                          >
+                            <AdminExperiencesPage />
+                          </RoleProtectedRoute>
+                        }
                       />
-                      <Route path="gallery" element={<AdminGalleryPage />} />
-                      <Route path="settings" element={<AdminSettingsPage />} />
+                      <Route
+                        path="gallery"
+                        element={
+                          <RoleProtectedRoute
+                            allowedRoles={['super_admin', 'content_editor']}
+                          >
+                            <AdminGalleryPage />
+                          </RoleProtectedRoute>
+                        }
+                      />
+                      <Route
+                        path="settings"
+                        element={
+                          <RoleProtectedRoute allowedRoles={['super_admin']}>
+                            <AdminSettingsPage />
+                          </RoleProtectedRoute>
+                        }
+                      />
+                      <Route
+                        path="security"
+                        element={
+                          <RoleProtectedRoute allowedRoles={['super_admin']}>
+                            <AdminUsersSecurityPage />
+                          </RoleProtectedRoute>
+                        }
+                      />
                       <Route
                         path="*"
                         element={<Navigate to="/admin" replace />}

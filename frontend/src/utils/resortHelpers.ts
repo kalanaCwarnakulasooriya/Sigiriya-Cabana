@@ -31,11 +31,20 @@ export const getAmenityIcon = (amenity: string): LucideIcon => {
   if (lower.includes('pool') || lower.includes('plunge')) {
     return Waves;
   }
+  if (
+    lower.includes('veranda') ||
+    lower.includes('forest') ||
+    lower.includes('garden') ||
+    lower.includes('jungle') ||
+    lower.includes('balcony') ||
+    lower.includes('deck') ||
+    lower.includes('canopy') ||
+    lower.includes('woodland')
+  ) {
+    return TreePine;
+  }
   if (lower.includes('sigiriya') || lower.includes('rock') || lower.includes('view') || lower.includes('ridge')) {
     return Mountain;
-  }
-  if (lower.includes('balcony') || lower.includes('deck') || lower.includes('veranda') || lower.includes('canopy')) {
-    return TreePine;
   }
   if (lower.includes('king') || lower.includes('bed') || lower.includes('linen') || lower.includes('sleeping')) {
     return BedDouble;
@@ -97,10 +106,21 @@ const UPDATED_VILLA_BED_TEA_SENTENCE =
   'Wake to complimentary morning Ceylon bed tea on your shaded veranda overlooking the tranquil Sigiriya forest canopy.';
 
 export const normalizeAmenityLabel = (amenity: string): string => {
-  if (
-    amenity.trim().toLowerCase() === 'complimentary organic ceylon breakfast'
-  ) {
+  const normalized = amenity.trim().toLowerCase();
+  if (normalized === 'complimentary organic ceylon breakfast') {
     return 'Complimentary Morning Ceylon Bed Tea';
+  }
+  if (
+    normalized === 'sigiriya rock view deck' ||
+    normalized === 'elevated jungle canopy deck'
+  ) {
+    return 'Private Forest Veranda';
+  }
+  if (
+    normalized === 'direct lion rock view' ||
+    normalized === 'panoramic pidurangala ridge views'
+  ) {
+    return 'Lush Jungle Garden View';
   }
   return amenity;
 };

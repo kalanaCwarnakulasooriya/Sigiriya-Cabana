@@ -7,7 +7,7 @@ import {
   toggleCabanaStatus,
   updateCabana,
 } from '../controllers/cabanaController';
-import { authenticateAdmin } from '../middleware/auth';
+import { authenticateAdmin, requireRole } from '../middleware/auth';
 
 const router = Router();
 
@@ -16,9 +16,19 @@ router.get('/', getAllCabanas);
 router.get('/:idOrSlug', getCabanaByIdOrSlug);
 
 // Admin-protected routes
-router.post('/', authenticateAdmin, createCabana);
-router.put('/:id', authenticateAdmin, updateCabana);
-router.patch('/:id/status', authenticateAdmin, toggleCabanaStatus);
-router.delete('/:id', authenticateAdmin, deleteCabana);
+router.post('/', authenticateAdmin, requireRole('super_admin'), createCabana);
+router.put('/:id', authenticateAdmin, requireRole('super_admin'), updateCabana);
+router.patch(
+  '/:id/status',
+  authenticateAdmin,
+  requireRole('super_admin', 'reservation_manager'),
+  toggleCabanaStatus
+);
+router.delete(
+  '/:id',
+  authenticateAdmin,
+  requireRole('super_admin'),
+  deleteCabana
+);
 
 export default router;

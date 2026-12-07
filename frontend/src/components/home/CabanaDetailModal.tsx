@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Maximize2,
   MessageCircle,
-  Mountain,
   TreePine,
   Trees,
   Users,
@@ -50,37 +49,47 @@ const sanitizeCabanaImage = (img: string): string =>
 const getQuickSpecs = (cabana: Cabana): QuickSpecItem[] => {
   const guestSpec: QuickSpecItem = {
     icon: Users,
-    label: `Up to ${cabana.maxGuests} ${cabana.maxGuests === 1 ? 'Guest' : 'Guests'}`,
+    label: `Max ${cabana.maxGuests} ${cabana.maxGuests === 1 ? 'Guest' : 'Guests'}`,
   };
 
-  if (cabana.slug === 'lion-rock-canopy-cabana') {
+  if (
+    cabana.slug === 'kumbuk-forest-cabana' ||
+    cabana.slug === 'lion-rock-canopy-cabana'
+  ) {
     return [
       guestSpec,
-      { icon: Maximize2, label: '85 m² Sanctuary' },
-      { icon: Mountain, label: 'Direct Lion Rock View' },
+      { icon: Maximize2, label: '85 m² Forest Sanctuary' },
+      { icon: TreePine, label: 'Private Forest Veranda' },
+      { icon: Trees, label: 'Lush Jungle Garden View' },
     ];
   }
 
-  if (cabana.slug === 'kandalama-mist-treehouse') {
+  if (
+    cabana.slug === 'tusker-trail-cabana' ||
+    cabana.slug === 'kandalama-mist-treehouse'
+  ) {
     return [
       guestSpec,
-      { icon: TreePine, label: 'Elevated Canopy Deck' },
-      { icon: Trees, label: 'Sigiriya Forest Buffer' },
+      { icon: TreePine, label: 'Private Forest Veranda' },
+      { icon: Trees, label: 'Lush Jungle Garden View' },
     ];
   }
 
-  if (cabana.slug === 'pidurangala-horizon-villa') {
+  if (
+    cabana.slug === 'banyan-shade-cabana' ||
+    cabana.slug === 'pidurangala-horizon-villa'
+  ) {
     return [
       guestSpec,
       { icon: Waves, label: 'Infinity Salt Plunge Pool' },
-      { icon: Mountain, label: 'Pidurangala Ridge Views' },
+      { icon: Trees, label: 'Lush Jungle Garden View' },
     ];
   }
 
   return [
     guestSpec,
-    { icon: TreePine, label: 'Private Timber Veranda' },
-    { icon: Trees, label: 'Sigiriya Forest Buffer' },
+    { icon: TreePine, label: 'Private Forest Veranda' },
+    { icon: Trees, label: 'Lush Jungle Garden View' },
   ];
 };
 
@@ -435,7 +444,7 @@ export function CabanaDetailModal({
                   <a
                     href={buildWhatsAppUrl(
                       settings.whatsappNumber,
-                      `Ayubowan! Please add me to the priority waitlist for "${cabana.name}" at Sigiriya Cabana.`
+                      `Ayubowan! Please add me to the priority waitlist for "${cabana.name}" at Jungle Life in Sigiriya.`
                     )}
                     target="_blank"
                     rel="noopener noreferrer"

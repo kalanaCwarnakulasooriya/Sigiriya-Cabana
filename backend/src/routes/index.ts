@@ -6,8 +6,10 @@ import bookingRoutes from './bookingRoutes';
 import cabanaRoutes from './cabanaRoutes';
 import experienceRoutes from './experienceRoutes';
 import galleryRoutes from './galleryRoutes';
+import inquiryRoutes from './inquiryRoutes';
 import settingsRoutes from './settingsRoutes';
 import uploadRoutes from './uploadRoutes';
+import userRoutes from './userRoutes';
 
 const router = Router();
 
@@ -33,7 +35,9 @@ router.use('/cabanas', cabanaRoutes);
 router.use('/bookings', bookingRoutes);
 router.use('/experiences', experienceRoutes);
 router.use('/gallery', galleryRoutes);
+router.use('/inquiries', inquiryRoutes);
 router.use('/settings', settingsRoutes);
 router.use('/upload', uploadRoutes);
+router.use('/users', userRoutes);
 
 export default router;

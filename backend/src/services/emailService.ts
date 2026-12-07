@@ -1,0 +1,309 @@
+import nodemailer from 'nodemailer';
+import { env } from '../config/env';
+import type { AdminRole } from '../models';
+
+export interface EmailDeliveryResult {
+  deliveredVia: 'smtp' | 'console';
+}
+
+const ROLE_DISPLAY_LABELS: Record<AdminRole, string> = {
+  super_admin: 'Super Admin',
+  reservation_manager: 'Reservation Manager',
+  content_editor: 'Content Editor',
+};
+
+const isSmtpConfigured = (): boolean =>
+  Boolean(env.smtpHost && env.smtpUser && env.smtpPass);
+
+const createSmtpTransporter = () =>
+  nodemailer.createTransport({
+    host: env.smtpHost,
+    port: env.smtpPort,
+    secure: env.smtpSecure,
+    auth: {
+      user: env.smtpUser,
+      pass: env.smtpPass,
+    },
+  });
+
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+export const sendPasswordResetOtpEmail = async (params: {
+  toEmail: string;
+  username: string;
+  otpCode: string;
+  expiresInMinutes: number;
+}): Promise<EmailDeliveryResult> => {
+  const { toEmail, username, otpCode, expiresInMinutes } = params;
+
+  if (isSmtpConfigured()) {
+    const transporter = createSmtpTransporter();
+
+    await transporter.sendMail({
+      from: env.smtpFrom,
+      to: toEmail,
+      subject: `Jungle Life Admin — Password Reset Code (${otpCode})`,
+      text: [
+        `Jungle Life — Sigiriya Admin Security`,
+        ``,
+        `Hello ${username},`,
+        `Use this 6-digit verification code to reset your admin console password:`,
+        ``,
+        `    ${otpCode}`,
+        ``,
+        `This code expires in ${expiresInMinutes} minutes. If you did not request a password reset, you can safely ignore this email.`,
+      ].join('\n'),
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; background: #FAF8F5; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden;">
+          <div style="background: #1B362D; color: #F5F2EB; padding: 24px 28px;">
+            <h1 style="margin: 0; font-family: Georgia, serif; font-size: 22px; letter-spacing: 0.12em; text-transform: uppercase;">JUNGLE LIFE</h1>
+            <p style="margin: 4px 0 0; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: #C88A55;">Nature's Embrace &bull; Sigiriya</p>
+          </div>
+          <div style="padding: 28px; color: #1B362D;">
+            <p style="margin: 0 0 12px; font-size: 14px;">Hello <strong>${escapeHtml(username)}</strong>,</p>
+            <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.6; color: #525B56;">
+              We received a request to reset the password for your Jungle Life Admin Console account. Enter the 6-digit code below within <strong>${expiresInMinutes} minutes</strong>:
+            </p>
+            <div style="text-align: center; margin: 24px 0;">
+              <span style="display: inline-block; padding: 14px 28px; border-radius: 12px; background: #1B362D; color: #F5F2EB; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 28px; font-weight: 700; letter-spacing: 0.28em;">
+                ${escapeHtml(otpCode)}
+              </span>
+            </div>
+            <p style="margin: 0; font-size: 12px; color: #6B7280; line-height: 1.5;">
+              If you did not request this password reset, no action is needed and your current password remains secure.
+            </p>
+          </div>
+        </div>
+      `,
+    });
+
+    return { deliveredVia: 'smtp' };
+  }
+
+  // Local development fallback — log OTP cleanly in server console
+  console.log('\n==============================================================');
+  console.log('[Jungle Life Security] PASSWORD RESET 6-DIGIT OTP (LOCAL DEV)');
+  console.log(`  Account   : ${username} (${toEmail})`);
+  console.log(`  OTP Code  : ${otpCode}`);
+  console.log(`  Expires In: ${expiresInMinutes} minutes`);
+  console.log('  (Configure SMTP_HOST, SMTP_USER, SMTP_PASS to send via email)');
+  console.log('==============================================================\n');
+
+  return { deliveredVia: 'console' };
+};
+
+export const sendAdminWelcomeEmail = async (params: {
+  toEmail: string;
+  fullName: string;
+  username: string;
+  temporaryPassword: string;
+  role: AdminRole;
+}): Promise<EmailDeliveryResult> => {
+  const { toEmail, fullName, username, temporaryPassword, role } = params;
+  const roleLabel = ROLE_DISPLAY_LABELS[role] ?? role;
+  const loginUrl = `${env.frontendUrl}/admin/login`;
+
+  const plainText = [
+    `Jungle Life — Admin Console Access`,
+    `Nature's Embrace • Sigiriya, Sri Lanka`,
+    ``,
+    `Hello ${fullName},`,
+    ``,
+    `An administrator account has been created for you on the Jungle Life Property Console.`,
+    ``,
+    `  Login URL          : ${loginUrl}`,
+    `  Username           : ${username}`,
+    `  Temporary Password : ${temporaryPassword}`,
+    `  Assigned Role      : ${roleLabel}`,
+    ``,
+    `Security Notice: For your protection, you will be required to replace this temporary password with your own strong personal password upon your first sign-in.`,
+  ].join('\n');
+
+  if (isSmtpConfigured()) {
+    try {
+      const transporter = createSmtpTransporter();
+      await transporter.sendMail({
+        from: env.smtpFrom,
+        to: toEmail,
+        subject: 'Jungle Life — Admin Console Access',
+        text: plainText,
+        html: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; background: #FAF8F5; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden;">
+            <div style="background: #1B362D; color: #F5F2EB; padding: 26px 30px;">
+              <h1 style="margin: 0; font-family: Georgia, serif; font-size: 24px; letter-spacing: 0.12em; text-transform: uppercase;">JUNGLE LIFE</h1>
+              <p style="margin: 4px 0 0; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: #C88A55;">Nature's Embrace &bull; Admin Console Access</p>
+            </div>
+            <div style="padding: 28px 30px; color: #1B362D;">
+              <p style="margin: 0 0 12px; font-size: 15px;">Hello <strong>${escapeHtml(fullName)}</strong>,</p>
+              <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.6; color: #525B56;">
+                Welcome to the Jungle Life Property Console. Your team account is ready with the credentials below:
+              </p>
+
+              <div style="background: #FFFFFF; border: 1px solid #E5DFD5; border-radius: 12px; padding: 18px 20px; margin-bottom: 22px;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                  <tr>
+                    <td style="padding: 6px 0; color: #6B7280; width: 42%;">Username</td>
+                    <td style="padding: 6px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: #1B362D;">${escapeHtml(username)}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; color: #6B7280;">Temporary Password</td>
+                    <td style="padding: 6px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: #8F5732;">${escapeHtml(temporaryPassword)}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; color: #6B7280;">Assigned Role</td>
+                    <td style="padding: 6px 0; font-weight: 600; color: #1B362D;">${escapeHtml(roleLabel)}</td>
+                  </tr>
+                </table>
+              </div>
+
+              <div style="text-align: center; margin: 24px 0;">
+                <a href="${escapeHtml(loginUrl)}" style="display: inline-block; padding: 12px 28px; border-radius: 999px; background: #1B362D; color: #F5F2EB; text-decoration: none; font-size: 13px; font-weight: 600; letter-spacing: 0.04em;">
+                  Sign In to Admin Console &rarr;
+                </a>
+              </div>
+
+              <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 10px; padding: 12px 14px; font-size: 12px; color: #92400E; line-height: 1.55;">
+                <strong>Security Notice:</strong> Please sign in using your temporary password above. You will be prompted immediately to set a strong personal password before accessing the console.
+              </div>
+            </div>
+          </div>
+        `,
+      });
+
+      return { deliveredVia: 'smtp' };
+    } catch (err) {
+      console.error(
+        '[Jungle Life Security] SMTP welcome email failed; falling back to console log:',
+        err
+      );
+    }
+  }
+
+  // Local development fallback — log clean formatted email payload to server console
+  console.log('\n==============================================================');
+  console.log('[Jungle Life Security] ADMIN WELCOME EMAIL (LOCAL DEV CONSOLE)');
+  console.log(`  To                 : ${fullName} <${toEmail}>`);
+  console.log(`  Subject            : Jungle Life — Admin Console Access`);
+  console.log(`  Login URL          : ${loginUrl}`);
+  console.log(`  Username           : ${username}`);
+  console.log(`  Temporary Password : ${temporaryPassword}`);
+  console.log(`  Assigned Role      : ${roleLabel}`);
+  console.log('  Security Note      : User must change password on first sign-in.');
+  console.log('  (Configure SMTP_HOST, SMTP_USER, SMTP_PASS to send via email)');
+  console.log('==============================================================\n');
+
+  return { deliveredVia: 'console' };
+};
+
+export const sendGuestInquiryEmail = async (params: {
+  toEmail: string;
+  guestName: string;
+  guestEmail: string;
+  topic: string;
+  message: string;
+}): Promise<EmailDeliveryResult> => {
+  const { toEmail, guestName, guestEmail, topic, message } = params;
+  const subject = `[Jungle Life Sigiriya Inquiry] ${topic} — ${guestName}`;
+  const submittedAt = new Date().toUTCString();
+
+  const plainText = [
+    `Jungle Life — New Guest Concierge Inquiry`,
+    `Nature's Embrace • Sigiriya, Sri Lanka`,
+    ``,
+    `Submitted : ${submittedAt}`,
+    `Guest Name: ${guestName}`,
+    `Guest Email: ${guestEmail}`,
+    `Topic     : ${topic}`,
+    ``,
+    `Message:`,
+    message,
+    ``,
+    `Reply directly to this email to respond to ${guestName} (${guestEmail}).`,
+  ].join('\n');
+
+  const formattedMessageHtml = escapeHtml(message).replace(/\r?\n/g, '<br />');
+
+  if (isSmtpConfigured()) {
+    try {
+      const transporter = createSmtpTransporter();
+      await transporter.sendMail({
+        from: env.smtpFrom,
+        to: toEmail,
+        replyTo: guestEmail,
+        subject,
+        text: plainText,
+        html: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 580px; margin: 0 auto; background: #FAF8F5; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden;">
+            <div style="background: #1B362D; color: #F5F2EB; padding: 26px 30px;">
+              <h1 style="margin: 0; font-family: Georgia, serif; font-size: 24px; letter-spacing: 0.12em; text-transform: uppercase;">JUNGLE LIFE</h1>
+              <p style="margin: 4px 0 0; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: #C88A55;">Nature's Embrace &bull; Guest Inquiry</p>
+            </div>
+            <div style="padding: 28px 30px; color: #1B362D;">
+              <p style="margin: 0 0 18px; font-size: 14px; line-height: 1.6; color: #525B56;">
+                You have received a new guest inquiry from the <strong>Jungle Life</strong> website.
+              </p>
+
+              <div style="background: #FFFFFF; border: 1px solid #E5DFD5; border-radius: 12px; padding: 18px 20px; margin-bottom: 20px;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                  <tr>
+                    <td style="padding: 6px 0; color: #6B7280; width: 32%; vertical-align: top;">Guest Name</td>
+                    <td style="padding: 6px 0; font-weight: 600; color: #1B362D;">${escapeHtml(guestName)}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; color: #6B7280; vertical-align: top;">Guest Email</td>
+                    <td style="padding: 6px 0;">
+                      <a href="mailto:${escapeHtml(guestEmail)}" style="color: #8F5732; font-weight: 600; text-decoration: none;">${escapeHtml(guestEmail)}</a>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; color: #6B7280; vertical-align: top;">Inquiry Topic</td>
+                    <td style="padding: 6px 0; font-weight: 600; color: #1B362D;">${escapeHtml(topic)}</td>
+                  </tr>
+                </table>
+              </div>
+
+              <div style="background: #FFFFFF; border-left: 3px solid #1B362D; border-radius: 0 12px 12px 0; padding: 16px 20px; margin-bottom: 20px;">
+                <p style="margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B7280;">Message</p>
+                <p style="margin: 0; font-size: 14px; line-height: 1.65; color: #1F2421;">${formattedMessageHtml}</p>
+              </div>
+
+              <p style="margin: 0; font-size: 12px; color: #6B7280; line-height: 1.5;">
+                Simply reply to this email to respond directly to <strong>${escapeHtml(guestName)}</strong>.
+              </p>
+            </div>
+          </div>
+        `,
+      });
+
+      return { deliveredVia: 'smtp' };
+    } catch (err) {
+      console.error(
+        '[Jungle Life Concierge] SMTP guest inquiry email failed; falling back to console log:',
+        err
+      );
+    }
+  }
+
+  // Local development fallback — log formatted inquiry cleanly in server console
+  console.log('\n==============================================================');
+  console.log('[Jungle Life Concierge] GUEST INQUIRY EMAIL (LOCAL DEV CONSOLE)');
+  console.log(`  To          : ${toEmail}`);
+  console.log(`  Reply-To    : ${guestName} <${guestEmail}>`);
+  console.log(`  Subject     : ${subject}`);
+  console.log(`  Topic       : ${topic}`);
+  console.log(`  Submitted   : ${submittedAt}`);
+  console.log('  Message     :');
+  message.split(/\r?\n/).forEach((line) => {
+    console.log(`    ${line}`);
+  });
+  console.log('  (Configure SMTP_HOST, SMTP_USER, SMTP_PASS to send via email)');
+  console.log('==============================================================\n');
+
+  return { deliveredVia: 'console' };
+};

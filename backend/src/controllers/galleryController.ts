@@ -6,6 +6,7 @@ import {
   GALLERY_CATEGORIES,
   GalleryCategory,
   GalleryItem,
+  LEGACY_GALLERY_TITLE_MAP,
   Settings,
 } from '../models';
 import { AppError } from '../utils/AppError';
@@ -52,6 +53,15 @@ export const getGalleryItems = asyncHandler(
       sortOrder: 1,
       createdAt: 1,
     });
+
+    // Upgrade untouched legacy default gallery captions to accurate Jungle Life wording
+    for (const item of items) {
+      const upgradedTitle = LEGACY_GALLERY_TITLE_MAP[item.title];
+      if (upgradedTitle && upgradedTitle !== item.title) {
+        item.title = upgradedTitle;
+        await item.save();
+      }
+    }
 
     res.status(200).json({
       success: true,

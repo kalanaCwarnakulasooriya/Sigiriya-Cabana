@@ -26,6 +26,10 @@ import {
 } from '@/api/adminEndpoints';
 import { extractApiErrorMessage } from '@/api/client';
 import {
+  LuxuryDatePicker,
+  rangeHasBlockedNight,
+} from '@/components/LuxuryDatePicker';
+import {
   LuxurySelect,
   type LuxurySelectOption,
 } from '@/components/LuxurySelect';
@@ -59,6 +63,34 @@ const BLOCK_SOURCE_OPTIONS: readonly LuxurySelectOption<string>[] =
 
 const formatShortDate = (iso: string) => (iso ? iso.slice(0, 10) : '');
 
+const addOneDayIso = (iso: string): string => {
+  if (!iso) return '';
+  const next = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(next.getTime())) return '';
+  next.setDate(next.getDate() + 1);
+  return formatInputDate(next);
+};
+
+const expandRangeToIsoNights = (
+  checkInIso: string,
+  checkOutIso: string
+): string[] => {
+  const startStr = formatShortDate(checkInIso);
+  const endStr = formatShortDate(checkOutIso);
+  const nights = calculateNights(startStr, endStr);
+  if (nights < 1) return [];
+
+  const startUtc = new Date(`${startStr}T00:00:00Z`);
+  if (Number.isNaN(startUtc.getTime())) return [];
+
+  const dates: string[] = [];
+  for (let i = 0; i < nights; i++) {
+    const night = new Date(startUtc.getTime() + i * 24 * 60 * 60 * 1000);
+    dates.push(night.toISOString().slice(0, 10));
+  }
+  return dates;
+};
+
 const getCabanaName = (booking: Booking): string => {
   if (booking.cabanaId && typeof booking.cabanaId === 'object') {
     return booking.cabanaId.name;
@@ -91,6 +123,9 @@ export function AdminBookingsPage() {
   const [blockCabanaId, setBlockCabanaId] = useState('');
   const [blockCheckIn, setBlockCheckIn] = useState('');
   const [blockCheckOut, setBlockCheckOut] = useState('');
+  const [activeCalendar, setActiveCalendar] = useState<
+    'checkIn' | 'checkOut' | null
+  >(null);
   const [blockSource, setBlockSource] = useState(BLOCK_SOURCES[0]);
   const [blockNotes, setBlockNotes] = useState('');
   const [isBlocking, setIsBlocking] = useState(false);
@@ -220,6 +255,7 @@ export function AdminBookingsPage() {
   };
 
   const handleReject = async (booking: Booking) => {
+    if (booking.paymentStatus === 'paid') return;
     setBusyId(booking._id);
     setError(null);
     try {
@@ -238,6 +274,7 @@ export function AdminBookingsPage() {
   };
 
   const handleDelete = async (booking: Booking) => {
+    if (booking.paymentStatus === 'paid') return;
     const label = booking.isManualBlock
       ? `manual date block (${formatShortDate(booking.checkIn)} → ${formatShortDate(booking.checkOut)})`
       : `booking for ${booking.guestName}`;
@@ -260,9 +297,90 @@ export function AdminBookingsPage() {
     }
   };
 
+  // Occupied nights (Pending/Confirmed bookings + active manual blocks) for the chosen cabana
+  const selectedCabanaBlockedDates = useMemo(() => {
+    if (!blockCabanaId) return [];
+    const occupied = new Set<string>();
+
+    bookings.forEach((b) => {
+      if (b.status === 'Cancelled') return;
+      if (getCabanaIdStr(b) !== blockCabanaId) return;
+      expandRangeToIsoNights(b.checkIn, b.checkOut).forEach((iso) => {
+        occupied.add(iso);
+      });
+    });
+
+    return Array.from(occupied).sort();
+  }, [bookings, blockCabanaId]);
+
+  const minBlockCheckOut = useMemo(
+    () => (blockCheckIn ? addOneDayIso(blockCheckIn) : todayStr),
+    [blockCheckIn, todayStr]
+  );
+
+  const handleBlockCabanaChange = (nextCabanaId: string) => {
+    setBlockCabanaId(nextCabanaId);
+    setBlockError(null);
+    setActiveCalendar(null);
+
+    if (!blockCheckIn && !blockCheckOut) return;
+
+    const nextOccupied = new Set<string>();
+    bookings.forEach((b) => {
+      if (b.status === 'Cancelled') return;
+      if (getCabanaIdStr(b) !== nextCabanaId) return;
+      expandRangeToIsoNights(b.checkIn, b.checkOut).forEach((iso) => {
+        nextOccupied.add(iso);
+      });
+    });
+
+    const nextOccupiedArr = Array.from(nextOccupied);
+    const checkInBlocked = Boolean(blockCheckIn && nextOccupied.has(blockCheckIn));
+    const rangeBlocked = Boolean(
+      blockCheckIn &&
+        blockCheckOut &&
+        rangeHasBlockedNight(blockCheckIn, blockCheckOut, nextOccupiedArr)
+    );
+
+    if (checkInBlocked) {
+      setBlockCheckIn('');
+      setBlockCheckOut('');
+    } else if (rangeBlocked) {
+      setBlockCheckOut('');
+    }
+  };
+
+  const handleBlockCheckInChange = (nextCheckIn: string) => {
+    setBlockCheckIn(nextCheckIn);
+    setBlockError(null);
+
+    const nextDayIso = addOneDayIso(nextCheckIn);
+    const needsCheckoutReset =
+      !blockCheckOut ||
+      blockCheckOut <= nextCheckIn ||
+      rangeHasBlockedNight(
+        nextCheckIn,
+        blockCheckOut,
+        selectedCabanaBlockedDates
+      );
+
+    if (needsCheckoutReset && nextDayIso) {
+      setBlockCheckOut(nextDayIso);
+    }
+
+    setActiveCalendar('checkOut');
+  };
+
+  const handleBlockCheckOutChange = (nextCheckOut: string) => {
+    setBlockCheckOut(nextCheckOut);
+    setBlockError(null);
+    setActiveCalendar(null);
+  };
+
   const handleCreateBlock = async (e: FormEvent) => {
     e.preventDefault();
     setBlockError(null);
+    setActiveCalendar(null);
 
     if (!blockCabanaId) {
       setBlockError('Please select a cabana.');
@@ -274,6 +392,18 @@ export function AdminBookingsPage() {
     }
     if (calculateNights(blockCheckIn, blockCheckOut) < 1) {
       setBlockError('Check-out date must be after Check-in date.');
+      return;
+    }
+    if (
+      rangeHasBlockedNight(
+        blockCheckIn,
+        blockCheckOut,
+        selectedCabanaBlockedDates
+      )
+    ) {
+      setBlockError(
+        'Selected dates overlap with an existing reservation or manual block for this cabana.'
+      );
       return;
     }
 
@@ -377,7 +507,7 @@ export function AdminBookingsPage() {
               variant="field"
               value={blockCabanaId}
               options={cabanaSelectOptions}
-              onChange={setBlockCabanaId}
+              onChange={handleBlockCabanaChange}
             />
 
             <LuxurySelect
@@ -390,43 +520,53 @@ export function AdminBookingsPage() {
               onChange={setBlockSource}
             />
 
-            <label className="block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-forest/80">
-                Block From (Check-in) *
-              </span>
-              <input
-                type="date"
-                min={todayStr}
-                required
-                value={blockCheckIn}
-                onChange={(e) => {
-                  setBlockCheckIn(e.target.value);
-                  if (
-                    e.target.value &&
-                    (!blockCheckOut || blockCheckOut <= e.target.value)
-                  ) {
-                    const next = new Date(`${e.target.value}T00:00:00`);
-                    next.setDate(next.getDate() + 1);
-                    setBlockCheckOut(formatInputDate(next));
-                  }
-                }}
-                className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-              />
-            </label>
+            <LuxuryDatePicker
+              id="block-checkin-picker"
+              label="Block From (Check-in) *"
+              value={blockCheckIn}
+              onChange={handleBlockCheckInChange}
+              placeholder="Select check-in date"
+              minDate={todayStr}
+              disabledDates={selectedCabanaBlockedDates}
+              rangeStart={blockCheckIn}
+              rangeEnd={blockCheckOut}
+              mode="checkIn"
+              isOpen={activeCalendar === 'checkIn'}
+              onOpenChange={(open) =>
+                setActiveCalendar((prev) =>
+                  open ? 'checkIn' : prev === 'checkIn' ? null : prev
+                )
+              }
+              isLoadingDates={isLoading}
+              error={Boolean(blockError && !blockCheckIn)}
+              variant="modal"
+              showLegend
+              openOnHover
+            />
 
-            <label className="block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-forest/80">
-                Block Until (Check-out) *
-              </span>
-              <input
-                type="date"
-                min={blockCheckIn || todayStr}
-                required
-                value={blockCheckOut}
-                onChange={(e) => setBlockCheckOut(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-              />
-            </label>
+            <LuxuryDatePicker
+              id="block-checkout-picker"
+              label="Block Until (Check-out) *"
+              value={blockCheckOut}
+              onChange={handleBlockCheckOutChange}
+              placeholder="Select check-out date"
+              minDate={minBlockCheckOut}
+              disabledDates={selectedCabanaBlockedDates}
+              rangeStart={blockCheckIn}
+              rangeEnd={blockCheckOut}
+              mode="checkOut"
+              isOpen={activeCalendar === 'checkOut'}
+              onOpenChange={(open) =>
+                setActiveCalendar((prev) =>
+                  open ? 'checkOut' : prev === 'checkOut' ? null : prev
+                )
+              }
+              isLoadingDates={isLoading}
+              error={Boolean(blockError && !blockCheckOut)}
+              variant="modal"
+              showLegend
+              openOnHover
+            />
 
             <label className="block sm:col-span-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-forest/80">
@@ -818,62 +958,74 @@ export function AdminBookingsPage() {
 
                       {/* Row Actions */}
                       <td className="px-5 py-4 text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {!booking.isManualBlock &&
-                            booking.status === 'Pending' && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void handleApprove(booking)}
-                                title="Approve booking"
-                                className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                              >
-                                <Check className="h-3 w-3" />
-                                Approve
-                              </button>
-                            )}
+                        {booking.paymentStatus === 'paid' ? (
+                          <div className="inline-flex items-center justify-end">
+                            <span
+                              title="Paid card reservations are locked for financial audit protection"
+                              className="inline-flex cursor-help select-none items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200/80 bg-emerald-50/70 px-3 py-1.5 text-[11px] font-semibold text-forest/85 shadow-sm"
+                            >
+                              <Lock className="h-3 w-3 shrink-0 text-emerald-700" />
+                              <span>Locked &bull; Paid Online</span>
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {!booking.isManualBlock &&
+                              booking.status === 'Pending' && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void handleApprove(booking)}
+                                  title="Approve booking"
+                                  className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                >
+                                  <Check className="h-3 w-3" />
+                                  Approve
+                                </button>
+                              )}
 
-                          {!booking.isManualBlock &&
-                            booking.status !== 'Cancelled' && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void handleReject(booking)}
-                                title="Cancel / Reject booking"
-                                className="inline-flex items-center gap-1 rounded-full border border-terracotta/35 bg-terracotta-50 px-3 py-1.5 text-[11px] font-semibold text-terracotta-800 hover:bg-terracotta-100 disabled:opacity-50"
-                              >
-                                {booking.status === 'Pending' ? (
-                                  <>
-                                    <X className="h-3 w-3" />
-                                    Reject
-                                  </>
-                                ) : (
-                                  <>
-                                    <Ban className="h-3 w-3" />
-                                    Cancel
-                                  </>
-                                )}
-                              </button>
-                            )}
+                            {!booking.isManualBlock &&
+                              booking.status !== 'Cancelled' && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void handleReject(booking)}
+                                  title="Cancel / Reject booking"
+                                  className="inline-flex items-center gap-1 rounded-full border border-terracotta/35 bg-terracotta-50 px-3 py-1.5 text-[11px] font-semibold text-terracotta-800 hover:bg-terracotta-100 disabled:opacity-50"
+                                >
+                                  {booking.status === 'Pending' ? (
+                                    <>
+                                      <X className="h-3 w-3" />
+                                      Reject
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Ban className="h-3 w-3" />
+                                      Cancel
+                                    </>
+                                  )}
+                                </button>
+                              )}
 
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleDelete(booking)}
-                            title={
-                              booking.isManualBlock
-                                ? 'Unblock & remove'
-                                : 'Delete booking'
-                            }
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-50"
-                          >
-                            {busy ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Trash2 className="h-3.5 w-3.5" />
-                            )}
-                          </button>
-                        </div>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleDelete(booking)}
+                              title={
+                                booking.isManualBlock
+                                  ? 'Unblock & remove'
+                                  : 'Delete booking'
+                              }
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                            >
+                              {busy ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

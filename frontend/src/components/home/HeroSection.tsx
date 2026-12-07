@@ -43,8 +43,6 @@ const FALLBACK_NIGHTLY_USD = 240;
 const GUEST_OPTIONS: readonly LuxurySelectOption<number>[] = [
   { value: 1, label: '1 Guest' },
   { value: 2, label: '2 Guests' },
-  { value: 3, label: '3 Guests' },
-  { value: 4, label: '4 Guests' },
 ];
 
 export function HeroSection({
@@ -68,10 +66,12 @@ export function HeroSection({
 
   const [checkIn, setCheckIn] = useState(initialSearch.checkIn);
   const [checkOut, setCheckOut] = useState(initialSearch.checkOut);
-  const [guests, setGuests] = useState(initialSearch.guests);
-  const [openPicker, setOpenPicker] = useState<'checkIn' | 'checkOut' | null>(
-    null
+  const [guests, setGuests] = useState(() =>
+    Math.min(2, Math.max(1, initialSearch.guests))
   );
+  const [openPicker, setOpenPicker] = useState<
+    'checkIn' | 'checkOut' | 'guests' | null
+  >(null);
   const [blockedDates, setBlockedDates] = useState<string[]>([]);
   const [isLoadingDates, setIsLoadingDates] = useState(false);
   const hasUserEditedDatesRef = useRef(false);
@@ -235,7 +235,7 @@ export function HeroSection({
         >
           <span className="inline-flex items-center gap-2 rounded-full border border-[#C88A55]/50 bg-forest-950/55 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-cream backdrop-blur-md">
             <Leaf className="h-3.5 w-3.5 shrink-0 text-[#C88A55]" />
-            <span>SIGIRIYA, SRI LANKA &bull; NOW OPEN FOR BOOKINGS</span>
+            <span>SIGIRIYA WILDERNESS &bull; NOW OPEN FOR BOOKINGS</span>
           </span>
 
           <h1 className="mt-6 font-serif text-4xl font-medium leading-[1.08] text-cream drop-shadow-[0_2px_12px_rgba(11,24,20,0.55)] sm:text-6xl lg:text-7xl">
@@ -298,6 +298,8 @@ export function HeroSection({
               rangeEnd={checkOut}
               mode="checkIn"
               variant="hero"
+              openOnHover
+              hoverCloseDelayMs={150}
               isOpen={openPicker === 'checkIn'}
               onOpenChange={(open) =>
                 setOpenPicker((prev) =>
@@ -322,6 +324,8 @@ export function HeroSection({
               rangeEnd={checkOut}
               mode="checkOut"
               variant="hero"
+              openOnHover
+              hoverCloseDelayMs={150}
               isOpen={openPicker === 'checkOut'}
               onOpenChange={(open) =>
                 setOpenPicker((prev) =>
@@ -337,6 +341,14 @@ export function HeroSection({
               label="Guests"
               icon={Users}
               variant="hero"
+              openOnHover
+              hoverCloseDelayMs={150}
+              isOpen={openPicker === 'guests'}
+              onOpenChange={(open) =>
+                setOpenPicker((prev) =>
+                  open ? 'guests' : prev === 'guests' ? null : prev
+                )
+              }
               value={guests}
               options={GUEST_OPTIONS}
               onChange={setGuests}

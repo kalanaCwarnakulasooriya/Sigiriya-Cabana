@@ -1,3 +1,4 @@
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { Application } from 'express';
 import helmet from 'helmet';
@@ -9,6 +10,9 @@ import apiRoutes from './routes';
 export const createApp = (): Application => {
   const app = express();
 
+  // Trust first proxy so req.ip & secure cookies work cleanly behind reverse proxies
+  app.set('trust proxy', 1);
+
   // Security headers (allow cross-origin loading of static /uploads images)
   app.use(
     helmet({
@@ -16,15 +20,29 @@ export const createApp = (): Application => {
     })
   );
 
-  // CORS configuration
+  // Explicit CORS origins with credentials enabled for HttpOnly cookie authentication
   app.use(
     cors({
-      origin: env.corsOrigin,
-      credentials: env.corsOrigin !== '*',
+      origin: (origin, callback) => {
+        // Allow same-origin / non-browser requests (e.g. curl, health checks)
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        if (env.corsOrigins.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error(`CORS origin not allowed: ${origin}`));
+      },
+      credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization'],
     })
   );
+
+  // Parse HttpOnly authentication cookies
+  app.use(cookieParser());
 
   // HTTP request logging
   if (!env.isProd) {

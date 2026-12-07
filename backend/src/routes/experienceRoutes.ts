@@ -5,16 +5,21 @@ import {
   getExperiences,
   updateExperience,
 } from '../controllers/experienceController';
-import { authenticateAdmin } from '../middleware/auth';
+import { authenticateAdmin, requireRole } from '../middleware/auth';
 
 const router = Router();
 
 // Public routes
 router.get('/', getExperiences);
 
-// Admin-protected routes
-router.post('/', authenticateAdmin, createExperience);
-router.put('/:id', authenticateAdmin, updateExperience);
-router.delete('/:id', authenticateAdmin, deleteExperience);
+// Admin-protected routes (Super Admin & Content Editor)
+const contentAccess = [
+  authenticateAdmin,
+  requireRole('super_admin', 'content_editor'),
+];
+
+router.post('/', ...contentAccess, createExperience);
+router.put('/:id', ...contentAccess, updateExperience);
+router.delete('/:id', ...contentAccess, deleteExperience);
 
 export default router;

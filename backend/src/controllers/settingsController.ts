@@ -1,8 +1,10 @@
 import { Request, Response } from 'express';
 import {
   DEFAULT_SETTINGS,
+  LEGACY_DEFAULT_CONTACT_EMAIL,
   LEGACY_DEFAULT_HERO_IMAGE,
-  LEGACY_DEFAULT_HERO_SUBTITLE,
+  LEGACY_DEFAULT_HERO_SUBTITLES,
+  LEGACY_DEFAULT_HERO_TITLES,
   Settings,
 } from '../models';
 import { AppError } from '../utils/AppError';
@@ -14,12 +16,48 @@ const getOrCreateSettings = async () => {
     settings = await Settings.create(DEFAULT_SETTINGS);
   } else {
     let dirty = false;
+    if (
+      !settings.contactEmail ||
+      settings.contactEmail === LEGACY_DEFAULT_CONTACT_EMAIL
+    ) {
+      settings.contactEmail = DEFAULT_SETTINGS.contactEmail;
+      dirty = true;
+    }
+    if (
+      !settings.heroTitle ||
+      (LEGACY_DEFAULT_HERO_TITLES as readonly string[]).includes(
+        settings.heroTitle
+      )
+    ) {
+      settings.heroTitle = DEFAULT_SETTINGS.heroTitle;
+      dirty = true;
+    }
     if (settings.heroImage === LEGACY_DEFAULT_HERO_IMAGE) {
       settings.heroImage = DEFAULT_SETTINGS.heroImage;
       dirty = true;
     }
-    if (settings.heroSubtitle === LEGACY_DEFAULT_HERO_SUBTITLE) {
+    if (
+      !settings.heroSubtitle ||
+      (LEGACY_DEFAULT_HERO_SUBTITLES as readonly string[]).includes(
+        settings.heroSubtitle
+      )
+    ) {
       settings.heroSubtitle = DEFAULT_SETTINGS.heroSubtitle;
+      dirty = true;
+    }
+    if (!settings.whatsappReservations) {
+      settings.whatsappReservations =
+        settings.whatsappNumber || DEFAULT_SETTINGS.whatsappReservations;
+      dirty = true;
+    }
+    if (!settings.whatsappHelp) {
+      settings.whatsappHelp =
+        settings.whatsappNumber || DEFAULT_SETTINGS.whatsappHelp;
+      dirty = true;
+    }
+    if (!settings.whatsappGulf) {
+      settings.whatsappGulf =
+        settings.whatsappNumber || DEFAULT_SETTINGS.whatsappGulf;
       dirty = true;
     }
     if (!settings.propertyAddress) {
@@ -65,6 +103,9 @@ export const updateSettings = asyncHandler(
     const {
       usdToLkrRate,
       whatsappNumber,
+      whatsappReservations,
+      whatsappHelp,
+      whatsappGulf,
       contactEmail,
       heroTitle,
       heroSubtitle,
@@ -96,6 +137,35 @@ export const updateSettings = asyncHandler(
         throw new AppError('whatsappNumber cannot be empty.', 400);
       }
       settings.whatsappNumber = whatsappNumber.trim();
+    }
+
+    if (whatsappReservations !== undefined) {
+      if (typeof whatsappReservations !== 'string') {
+        throw new AppError('whatsappReservations must be a string.', 400);
+      }
+      const trimmed = whatsappReservations.trim();
+      if (!trimmed) {
+        throw new AppError(
+          'Reservations & Info WhatsApp number cannot be empty.',
+          400
+        );
+      }
+      settings.whatsappReservations = trimmed;
+      settings.whatsappNumber = trimmed;
+    }
+
+    if (whatsappHelp !== undefined) {
+      if (typeof whatsappHelp !== 'string') {
+        throw new AppError('whatsappHelp must be a string.', 400);
+      }
+      settings.whatsappHelp = whatsappHelp.trim();
+    }
+
+    if (whatsappGulf !== undefined) {
+      if (typeof whatsappGulf !== 'string') {
+        throw new AppError('whatsappGulf must be a string.', 400);
+      }
+      settings.whatsappGulf = whatsappGulf.trim();
     }
 
     if (contactEmail !== undefined) {

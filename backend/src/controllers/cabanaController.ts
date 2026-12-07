@@ -25,8 +25,89 @@ const COASTAL_IMAGE_REPLACEMENTS: Record<string, string> = {
     'https://images.unsplash.com/photo-1675657144236-37e527572cae?auto=format&fit=crop&w=1400&q=80',
 };
 
-const LEGACY_BREAKFAST_AMENITY = 'Complimentary Organic Ceylon Breakfast';
-const UPDATED_BED_TEA_AMENITY = 'Complimentary Morning Ceylon Bed Tea';
+const LEGACY_AMENITY_REPLACEMENTS: Record<string, string> = {
+  'Complimentary Organic Ceylon Breakfast':
+    'Complimentary Morning Ceylon Bed Tea',
+  'Sigiriya Rock View Deck': 'Private Forest Veranda',
+  'Direct Lion Rock View': 'Lush Jungle Garden View',
+  'Elevated Jungle Canopy Deck': 'Private Forest Veranda',
+  '360° Retractable Rattan Screens': 'Woven Rattan Garden Screens',
+  'Panoramic Pidurangala Ridge Views': 'Lush Jungle Garden View',
+  'Two Sleeping Pavilions (1 King + 2 Daybeds)':
+    'Two Ground-Level Sleeping Pavilions (1 King + 2 Daybeds)',
+};
+
+const LEGACY_CABANA_MIGRATIONS: Record<
+  string,
+  {
+    name: string;
+    slug: string;
+    tagline: string;
+    description: string;
+    amenities: string[];
+    maxGuests?: number;
+  }
+> = {
+  'lion-rock-canopy-cabana': {
+    name: 'Kumbuk Forest Cabana',
+    slug: 'kumbuk-forest-cabana',
+    maxGuests: 2,
+    tagline:
+      'Secluded ground-level teak and stone sanctuary immersed in Sigiriya’s lush forest wilderness',
+    description:
+      'Handcrafted from sustainably reclaimed timber and natural stone, Kumbuk Forest Cabana sits peacefully on a secluded woodland plot just minutes from Sigiriya Lion Rock. Wake to birdsong across the forest, relax on your private shaded veranda, and enjoy complimentary single-estate Ceylon bed tea.',
+    amenities: [
+      'Private Plunge Pool',
+      'Private Forest Veranda',
+      'Lush Jungle Garden View',
+      'King Four-Poster Organic Linen Bed',
+      'Outdoor Monsoon Rain Shower',
+      'Solar-Powered Whisper A/C',
+      'Complimentary Morning Ceylon Bed Tea',
+      'High-Speed Starlink Wi-Fi',
+      'Artisanal Ceylon Tea & Espresso Bar',
+    ],
+  },
+  'kandalama-mist-treehouse': {
+    name: 'Tusker Trail Cabana',
+    slug: 'tusker-trail-cabana',
+    tagline:
+      'Intimate ground-level woodland sanctuary inspired by Sigiriya’s wild elephant corridors',
+    description:
+      'Tucked quietly among native kumbuk and ebony trees, this ground-level eco-cabana pairs warm timber interiors with an open-air garden veranda and zero-plastic luxury.',
+    amenities: [
+      'Private Forest Veranda',
+      'Lush Jungle Garden View',
+      'Hand-Carved Outdoor Copper Soaking Tub',
+      'King Canopy Bed with Organic Cotton',
+      'Woven Rattan Garden Screens',
+      'Solar-Powered Whisper A/C',
+      'Complimentary Morning Ceylon Bed Tea',
+      'Curated Botanical Bath Rituals',
+      'Complimentary Bicycles for Village Trails',
+    ],
+  },
+  'pidurangala-horizon-villa': {
+    name: 'Banyan Shade Cabana',
+    slug: 'banyan-shade-cabana',
+    tagline:
+      'Spacious ground-level forest pavilion framed by ancient woodland shade',
+    description:
+      'Our largest ground-level sanctuary blends tropical Sri Lankan architecture with serene forest seclusion—crafted for unhurried mornings, birdsong, and peaceful woodland evenings.',
+    amenities: [
+      'Private Forest Veranda',
+      'Lush Jungle Garden View',
+      'Infinity-Edge Salt Plunge Pool',
+      'Two Ground-Level Sleeping Pavilions (1 King + 2 Daybeds)',
+      'Garden Rain Shower & Deep Stone Bath',
+      'Solar-Powered Whisper A/C',
+      'Complimentary Morning Ceylon Bed Tea',
+      'Dedicated Personal Butler Service',
+      'High-Speed Starlink Wi-Fi',
+    ],
+  },
+};
+
 const LEGACY_DINNER_SENTENCE =
   'Gather on your private deck for wood-fired Sri Lankan dinners beneath the Sigiriya stars.';
 const LEGACY_DINNER_SENTENCE_ALT =
@@ -34,9 +115,9 @@ const LEGACY_DINNER_SENTENCE_ALT =
 const LEGACY_BREAKFAST_SENTENCE =
   'Includes daily organic Sri Lankan breakfast served on your timber veranda.';
 const UPDATED_BED_TEA_SENTENCE =
-  'Wake up to complimentary single-estate Ceylon bed tea served on your private timber veranda.';
+  'Wake up to complimentary single-estate Ceylon bed tea served on your private forest veranda.';
 const UPDATED_VILLA_BED_TEA_SENTENCE =
-  'Wake to complimentary morning Ceylon bed tea on your shaded veranda overlooking the tranquil Sigiriya forest canopy.';
+  'Wake to complimentary morning Ceylon bed tea on your shaded ground-level veranda immersed in Sigiriya’s tranquil woodland.';
 
 const isValidStatus = (status: unknown): status is CabanaStatus => {
   return (
@@ -65,9 +146,27 @@ export const getAllCabanas = asyncHandler(
 
     const cabanas = await Cabana.find(filter).sort({ createdAt: 1 });
 
-    // Upgrade legacy coastal placeholder photos & breakfast/dinner copy if still stored
+    // Upgrade legacy cabana names/slugs, coastal placeholder photos & outdated view/treehouse copy if still stored
     for (const cabana of cabanas) {
       let dirty = false;
+
+      const migration = LEGACY_CABANA_MIGRATIONS[cabana.slug];
+      if (migration) {
+        cabana.name = migration.name;
+        cabana.slug = migration.slug;
+        cabana.tagline = migration.tagline;
+        cabana.description = migration.description;
+        cabana.amenities = migration.amenities;
+        if (migration.maxGuests !== undefined) {
+          cabana.maxGuests = migration.maxGuests;
+        }
+        dirty = true;
+      }
+
+      if (cabana.slug === 'kumbuk-forest-cabana' && cabana.maxGuests === 3) {
+        cabana.maxGuests = 2;
+        dirty = true;
+      }
 
       const upgradedImages = cabana.images.map(
         (img) => COASTAL_IMAGE_REPLACEMENTS[img] ?? img
@@ -100,10 +199,13 @@ export const getAllCabanas = asyncHandler(
         );
         dirty = true;
       }
-      if (cabana.amenities.includes(LEGACY_BREAKFAST_AMENITY)) {
-        cabana.amenities = cabana.amenities.map((a) =>
-          a === LEGACY_BREAKFAST_AMENITY ? UPDATED_BED_TEA_AMENITY : a
-        );
+      const upgradedAmenities = cabana.amenities.map(
+        (a) => LEGACY_AMENITY_REPLACEMENTS[a] ?? a
+      );
+      if (
+        upgradedAmenities.some((a, idx) => a !== cabana.amenities[idx])
+      ) {
+        cabana.amenities = Array.from(new Set(upgradedAmenities));
         dirty = true;
       }
 

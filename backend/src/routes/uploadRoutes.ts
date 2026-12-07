@@ -4,25 +4,30 @@ import {
   uploadMultipleImages,
   uploadSingleImage,
 } from '../controllers/uploadController';
-import { authenticateAdmin } from '../middleware/auth';
+import { authenticateAdmin, requireRole } from '../middleware/auth';
 import { uploadMiddleware } from '../middleware/upload';
 
 const router = Router();
 
+const uploadAccess = [
+  authenticateAdmin,
+  requireRole('super_admin', 'content_editor'),
+];
+
 router.post(
   '/',
-  authenticateAdmin,
+  ...uploadAccess,
   uploadMiddleware.single('image'),
   uploadSingleImage
 );
 
 router.post(
   '/multiple',
-  authenticateAdmin,
+  ...uploadAccess,
   uploadMiddleware.array('images', 10),
   uploadMultipleImages
 );
 
-router.delete('/:filename', authenticateAdmin, deleteUploadedImage);
+router.delete('/:filename', ...uploadAccess, deleteUploadedImage);
 
 export default router;

@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { connectDatabase, disconnectDatabase } from './config/db';
+import { env } from './config/env';
 import {
   Admin,
   Attraction,
@@ -9,8 +10,11 @@ import {
   DEFAULT_SETTINGS,
   GalleryItem,
   ICabana,
+  LEGACY_DEFAULT_CONTACT_EMAIL,
   LEGACY_DEFAULT_HERO_IMAGE,
-  LEGACY_DEFAULT_HERO_SUBTITLE,
+  LEGACY_DEFAULT_HERO_SUBTITLES,
+  LEGACY_DEFAULT_HERO_TITLES,
+  LEGACY_GALLERY_TITLE_MAP,
   Settings,
 } from './models';
 
@@ -18,47 +22,50 @@ const LEGACY_OCEAN_VILLA_IMAGE =
   'https://images.unsplash.com/photo-1602002418082-a4443e081dd1?auto=format&fit=crop&w=1400&q=80';
 const LEGACY_KANDALAMA_COASTAL_IMAGE =
   'https://images.unsplash.com/photo-1596394516093-501ba68a0ba6?auto=format&fit=crop&w=1400&q=80';
-const KANDALAMA_FOREST_INTERIOR_IMAGE =
+const FOREST_TIMBER_INTERIOR_IMAGE =
   '/images/kandalama-treehouse-interior.jpg';
 const JUNGLE_VILLA_IMAGE =
   'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
 const JUNGLE_VILLA_POOL_IMAGE =
   'https://images.unsplash.com/photo-1675657144236-37e527572cae?auto=format&fit=crop&w=1400&q=80';
 
-const LEGACY_BREAKFAST_AMENITY = 'Complimentary Organic Ceylon Breakfast';
 const UPDATED_BED_TEA_AMENITY = 'Complimentary Morning Ceylon Bed Tea';
-const LEGACY_LION_ROCK_BREAKFAST_SENTENCE =
-  'Includes daily organic Sri Lankan breakfast served on your timber veranda.';
-const UPDATED_LION_ROCK_BED_TEA_SENTENCE =
-  'Wake up to complimentary single-estate Ceylon bed tea served on your private timber veranda.';
 
-const LEGACY_UPCOMING_DESCRIPTIONS: Record<string, string> = {
-  'kandalama-mist-treehouse':
-    'Designed for couples seeking pure seclusion, Kandalama Mist Treehouse rises gracefully among century-old kumbuk and ebony trees. Floor-to-ceiling woven rattan screens open completely onto a wraparound stargazing deck with a hand-carved copper soaking tub. Engineered with passive cross-ventilation, rainwater harvesting, and zero-plastic eco-luxury details throughout.',
-  'pidurangala-horizon-villa':
-    'Our largest sanctuary, Pidurangala Horizon Villa blends Sri Lankan tropical modernism with earthen lime-plaster walls, a shaded infinity-edge salt plunge pool, and dual indoor-outdoor lounging pavilions. Tailored for families or small retreats, it features a dedicated dining deck for private wood-fired Sri Lankan rice & curry dinners beneath a canopy of stars.',
+const LEGACY_AMENITY_MAP: Record<string, string> = {
+  'Complimentary Organic Ceylon Breakfast': UPDATED_BED_TEA_AMENITY,
+  'Sigiriya Rock View Deck': 'Private Forest Veranda',
+  'Direct Lion Rock View': 'Lush Jungle Garden View',
+  'Elevated Jungle Canopy Deck': 'Private Forest Veranda',
+  '360° Retractable Rattan Screens': 'Woven Rattan Garden Screens',
+  'Panoramic Pidurangala Ridge Views': 'Lush Jungle Garden View',
 };
 
-const SEED_CABANAS: ICabana[] = [
+interface SeedCabanaEntry extends ICabana {
+  legacySlug?: string;
+}
+
+const SEED_CABANAS: SeedCabanaEntry[] = [
   {
-    name: 'Lion Rock Canopy Cabana',
-    slug: 'lion-rock-canopy-cabana',
-    tagline: 'Private plunge pool & unobstructed morning views of Sigiriya Rock',
+    name: 'Kumbuk Forest Cabana',
+    slug: 'kumbuk-forest-cabana',
+    legacySlug: 'lion-rock-canopy-cabana',
+    tagline:
+      'Secluded ground-level teak and stone sanctuary immersed in Sigiriya’s lush forest wilderness',
     description:
-      'Handcrafted from sustainably reclaimed Burma teak and breathable natural stone, Lion Rock Canopy Cabana floats above a serene wilderness buffer just minutes from the ancient Sigiriya fortress. Wake to peacocks calling across the misty canopy, cool off in your private granite plunge pool, and unwind under an open-air monsoon rain shower framed by native frangipani trees. Wake up to complimentary single-estate Ceylon bed tea served on your private timber veranda.',
+      'Handcrafted from sustainably reclaimed timber and natural stone, Kumbuk Forest Cabana sits peacefully on a secluded woodland plot just minutes from Sigiriya Lion Rock. Wake to birdsong across the forest, relax on your private shaded veranda, and enjoy complimentary single-estate Ceylon bed tea.',
     priceUSD: 240,
     priceLKR: 72000,
-    maxGuests: 3,
+    maxGuests: 2,
     amenities: [
       'Private Plunge Pool',
-      'Sigiriya Rock View Deck',
+      'Private Forest Veranda',
+      'Lush Jungle Garden View',
       'King Four-Poster Organic Linen Bed',
       'Outdoor Monsoon Rain Shower',
       'Solar-Powered Whisper A/C',
       UPDATED_BED_TEA_AMENITY,
       'High-Speed Starlink Wi-Fi',
       'Artisanal Ceylon Tea & Espresso Bar',
-      'Private Yoga & Meditation Veranda',
     ],
     images: [
       'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80',
@@ -68,46 +75,50 @@ const SEED_CABANAS: ICabana[] = [
     status: 'Available',
   },
   {
-    name: 'Kandalama Mist Treehouse',
-    slug: 'kandalama-mist-treehouse',
-    tagline: 'Elevated timber sanctuary suspended in the jungle treetops',
+    name: 'Tusker Trail Cabana',
+    slug: 'tusker-trail-cabana',
+    legacySlug: 'kandalama-mist-treehouse',
+    tagline:
+      'Intimate ground-level woodland sanctuary inspired by Sigiriya’s wild elephant corridors',
     description:
-      'Suspended among century-old kumbuk and ebony trees, this secluded treehouse opens via woven rattan screens onto a wraparound stargazing deck. Unwind in a hand-carved copper soaking tub with complimentary morning Ceylon bed tea framed by zero-plastic eco-luxury.',
+      'Tucked quietly among native kumbuk and ebony trees, this ground-level eco-cabana pairs warm timber interiors with an open-air garden veranda and zero-plastic luxury.',
     priceUSD: 285,
     priceLKR: 85500,
     maxGuests: 2,
     amenities: [
-      'Elevated Jungle Canopy Deck',
+      'Private Forest Veranda',
+      'Lush Jungle Garden View',
       'Hand-Carved Outdoor Copper Soaking Tub',
       'King Canopy Bed with Organic Cotton',
-      '360° Retractable Rattan Screens',
+      'Woven Rattan Garden Screens',
       'Solar-Powered Whisper A/C',
       UPDATED_BED_TEA_AMENITY,
-      'Private Telescope for Stargazing',
       'Curated Botanical Bath Rituals',
       'Complimentary Bicycles for Village Trails',
     ],
     images: [
-      KANDALAMA_FOREST_INTERIOR_IMAGE,
+      FOREST_TIMBER_INTERIOR_IMAGE,
       JUNGLE_VILLA_IMAGE,
       'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1400&q=80',
     ],
     status: 'Coming Soon',
   },
   {
-    name: 'Pidurangala Horizon Villa',
-    slug: 'pidurangala-horizon-villa',
-    tagline: 'Expansive architectural eco-pavilion overlooking sacred forest ridges',
+    name: 'Banyan Shade Cabana',
+    slug: 'banyan-shade-cabana',
+    legacySlug: 'pidurangala-horizon-villa',
+    tagline:
+      'Spacious ground-level forest pavilion framed by ancient woodland shade',
     description:
-      'Our largest sanctuary pairs earthen tropical modernism with an infinity-edge salt plunge pool and dual indoor-outdoor lounging pavilions. Wake to complimentary morning Ceylon bed tea on your shaded veranda overlooking the tranquil Sigiriya forest canopy.',
+      'Our largest ground-level sanctuary blends tropical Sri Lankan architecture with serene forest seclusion—crafted for unhurried mornings, birdsong, and peaceful woodland evenings.',
     priceUSD: 350,
     priceLKR: 105000,
     maxGuests: 4,
     amenities: [
+      'Private Forest Veranda',
+      'Lush Jungle Garden View',
       'Infinity-Edge Salt Plunge Pool',
-      'Panoramic Pidurangala Ridge Views',
-      'Two Sleeping Pavilions (1 King + 2 Daybeds)',
-      'Private Timber Veranda Lounge',
+      'Two Ground-Level Sleeping Pavilions (1 King + 2 Daybeds)',
       'Garden Rain Shower & Deep Stone Bath',
       'Solar-Powered Whisper A/C',
       UPDATED_BED_TEA_AMENITY,
@@ -257,45 +268,120 @@ export const SEED_NEARBY_ATTRACTIONS: NearbyAttractionSeed[] = [
 ];
 
 export const seedDatabase = async (): Promise<void> => {
-  // 1. Seed default Admin (admin / admin123)
+  // 1. Seed default Primary Super Admin (admin / admin123)
   const existingAdmin = await Admin.findOne({ username: 'admin' });
   if (!existingAdmin) {
     const passwordHash = await bcrypt.hash('admin123', 12);
     await Admin.create({
+      fullName: 'Primary Super Admin',
       username: 'admin',
+      email: env.adminDefaultEmail,
+      role: 'super_admin',
+      status: 'active',
+      mustChangePassword: false,
+      isPrimarySuperAdmin: true,
       passwordHash,
     });
-    console.log('[Seed] Created default admin account (admin / admin123)');
+    console.log(
+      `[Seed] Created primary Super Admin account (admin / admin123, email: ${env.adminDefaultEmail})`
+    );
   } else {
-    console.log('[Seed] Admin account "admin" already exists — skipping');
+    let adminDirty = false;
+    if (!existingAdmin.email) {
+      existingAdmin.email = env.adminDefaultEmail;
+      adminDirty = true;
+    }
+    if (!existingAdmin.fullName) {
+      existingAdmin.fullName = 'Primary Super Admin';
+      adminDirty = true;
+    }
+    if (!existingAdmin.role) {
+      existingAdmin.role = 'super_admin';
+      adminDirty = true;
+    }
+    if (!existingAdmin.status) {
+      existingAdmin.status = 'active';
+      adminDirty = true;
+    }
+    if (!existingAdmin.isPrimarySuperAdmin) {
+      existingAdmin.isPrimarySuperAdmin = true;
+      adminDirty = true;
+    }
+    if (adminDirty) {
+      await existingAdmin.save();
+      console.log(
+        `[Seed] Upgraded primary Super Admin defaults (${env.adminDefaultEmail})`
+      );
+    } else {
+      console.log('[Seed] Primary Super Admin "admin" already exists — skipping');
+    }
   }
 
-  // 2. Seed singleton Settings
+  // 2. Seed singleton Settings (Jungle Life — Sigiriya, Sri Lanka)
   const existingSettings = await Settings.findOne();
   if (!existingSettings) {
     await Settings.create(DEFAULT_SETTINGS);
-    console.log('[Seed] Created default site settings');
+    console.log('[Seed] Created default site settings for Jungle Life (Sigiriya, Sri Lanka)');
   } else {
     let settingsUpdated = false;
+    if (!existingSettings.whatsappReservations) {
+      existingSettings.whatsappReservations =
+        existingSettings.whatsappNumber || DEFAULT_SETTINGS.whatsappReservations;
+      settingsUpdated = true;
+    }
+    if (!existingSettings.whatsappHelp) {
+      existingSettings.whatsappHelp =
+        existingSettings.whatsappNumber || DEFAULT_SETTINGS.whatsappHelp;
+      settingsUpdated = true;
+    }
+    if (!existingSettings.whatsappGulf) {
+      existingSettings.whatsappGulf =
+        existingSettings.whatsappNumber || DEFAULT_SETTINGS.whatsappGulf;
+      settingsUpdated = true;
+    }
+    if (
+      !existingSettings.contactEmail ||
+      existingSettings.contactEmail === LEGACY_DEFAULT_CONTACT_EMAIL
+    ) {
+      existingSettings.contactEmail = DEFAULT_SETTINGS.contactEmail;
+      settingsUpdated = true;
+    }
+    if (
+      !existingSettings.heroTitle ||
+      (LEGACY_DEFAULT_HERO_TITLES as readonly string[]).includes(
+        existingSettings.heroTitle
+      )
+    ) {
+      existingSettings.heroTitle = DEFAULT_SETTINGS.heroTitle;
+      settingsUpdated = true;
+    }
     if (existingSettings.heroImage === LEGACY_DEFAULT_HERO_IMAGE) {
       existingSettings.heroImage = DEFAULT_SETTINGS.heroImage;
       settingsUpdated = true;
     }
-    if (existingSettings.heroSubtitle === LEGACY_DEFAULT_HERO_SUBTITLE) {
+    if (
+      !existingSettings.heroSubtitle ||
+      (LEGACY_DEFAULT_HERO_SUBTITLES as readonly string[]).includes(
+        existingSettings.heroSubtitle
+      )
+    ) {
       existingSettings.heroSubtitle = DEFAULT_SETTINGS.heroSubtitle;
       settingsUpdated = true;
     }
     if (settingsUpdated) {
       await existingSettings.save();
-      console.log('[Seed] Upgraded legacy default hero settings');
+      console.log('[Seed] Upgraded legacy default brand & hero settings for Jungle Life');
     } else {
       console.log('[Seed] Site settings already exist — skipping');
     }
   }
 
-  // 3. Seed 3 Sigiriya Cabanas (idempotent by slug)
-  for (const cabanaData of SEED_CABANAS) {
-    const existing = await Cabana.findOne({ slug: cabanaData.slug });
+  // 3. Seed 3 Jungle Life Ground-Level Forest Cabanas in Sigiriya, Sri Lanka (idempotent by slug)
+  for (const { legacySlug, ...cabanaData } of SEED_CABANAS) {
+    const slugCandidates = legacySlug
+      ? [cabanaData.slug, legacySlug]
+      : [cabanaData.slug];
+    const existing = await Cabana.findOne({ slug: { $in: slugCandidates } });
     if (!existing) {
       await Cabana.create(cabanaData);
       console.log(
@@ -303,6 +389,22 @@ export const seedDatabase = async (): Promise<void> => {
       );
     } else {
       let updated = false;
+      if (legacySlug && existing.slug === legacySlug) {
+        existing.name = cabanaData.name;
+        existing.slug = cabanaData.slug;
+        existing.tagline = cabanaData.tagline;
+        existing.description = cabanaData.description;
+        existing.amenities = cabanaData.amenities;
+        existing.maxGuests = cabanaData.maxGuests;
+        updated = true;
+      }
+      if (
+        existing.slug === 'kumbuk-forest-cabana' &&
+        existing.maxGuests === 3
+      ) {
+        existing.maxGuests = 2;
+        updated = true;
+      }
       if (existing.images.includes(LEGACY_OCEAN_VILLA_IMAGE)) {
         existing.images = existing.images.map((img) =>
           img === LEGACY_OCEAN_VILLA_IMAGE ? JUNGLE_VILLA_IMAGE : img
@@ -312,29 +414,18 @@ export const seedDatabase = async (): Promise<void> => {
       if (existing.images.includes(LEGACY_KANDALAMA_COASTAL_IMAGE)) {
         existing.images = existing.images.map((img) =>
           img === LEGACY_KANDALAMA_COASTAL_IMAGE
-            ? KANDALAMA_FOREST_INTERIOR_IMAGE
+            ? FOREST_TIMBER_INTERIOR_IMAGE
             : img
         );
         updated = true;
       }
+      const upgradedAmenities = existing.amenities.map(
+        (item) => LEGACY_AMENITY_MAP[item] ?? item
+      );
       if (
-        LEGACY_UPCOMING_DESCRIPTIONS[cabanaData.slug] &&
-        existing.description === LEGACY_UPCOMING_DESCRIPTIONS[cabanaData.slug]
+        upgradedAmenities.some((item, idx) => item !== existing.amenities[idx])
       ) {
-        existing.description = cabanaData.description;
-        updated = true;
-      }
-      if (existing.description.includes(LEGACY_LION_ROCK_BREAKFAST_SENTENCE)) {
-        existing.description = existing.description.replace(
-          LEGACY_LION_ROCK_BREAKFAST_SENTENCE,
-          UPDATED_LION_ROCK_BED_TEA_SENTENCE
-        );
-        updated = true;
-      }
-      if (existing.amenities.includes(LEGACY_BREAKFAST_AMENITY)) {
-        existing.amenities = existing.amenities.map((item) =>
-          item === LEGACY_BREAKFAST_AMENITY ? UPDATED_BED_TEA_AMENITY : item
-        );
+        existing.amenities = Array.from(new Set(upgradedAmenities));
         updated = true;
       }
 
@@ -363,7 +454,7 @@ export const seedDatabase = async (): Promise<void> => {
     console.log('[Seed] Nearby attractions already exist — skipping');
   }
 
-  // 5. Seed default Gallery items (if empty)
+  // 5. Seed default Gallery items (if empty) or upgrade untouched legacy captions
   const existingGalleryCount = await GalleryItem.countDocuments();
   if (existingGalleryCount === 0) {
     await GalleryItem.insertMany(DEFAULT_GALLERY_ITEMS);
@@ -372,7 +463,23 @@ export const seedDatabase = async (): Promise<void> => {
       `[Seed] Seeded ${DEFAULT_GALLERY_ITEMS.length} curated gallery items`
     );
   } else {
-    console.log('[Seed] Gallery items already exist — skipping');
+    const existingGallery = await GalleryItem.find();
+    let upgradedGalleryCount = 0;
+    for (const item of existingGallery) {
+      const nextTitle = LEGACY_GALLERY_TITLE_MAP[item.title];
+      if (nextTitle && nextTitle !== item.title) {
+        item.title = nextTitle;
+        await item.save();
+        upgradedGalleryCount += 1;
+      }
+    }
+    if (upgradedGalleryCount > 0) {
+      console.log(
+        `[Seed] Upgraded ${upgradedGalleryCount} legacy gallery captions for Jungle Life`
+      );
+    } else {
+      console.log('[Seed] Gallery items already exist — skipping');
+    }
   }
 };
 

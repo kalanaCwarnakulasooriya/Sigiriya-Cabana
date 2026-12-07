@@ -33,19 +33,19 @@ const CURATED_CABANA_FALLBACKS: GalleryPhoto[] = [
   {
     id: 'curated-cabana-1',
     src: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80',
-    title: 'Reclaimed Teak Bedroom Sanctuary',
+    title: 'Kumbuk Forest Cabana — Reclaimed Teak Bedroom',
     category: 'Cabana',
   },
   {
     id: 'curated-cabana-2',
     src: 'https://images.unsplash.com/photo-1675657144236-37e527572cae?auto=format&fit=crop&w=1400&q=80',
-    title: 'Private Jungle Plunge Pool & Sun Deck',
+    title: 'Kumbuk Forest Cabana — Private Forest Plunge Pool',
     category: 'Cabana',
   },
   {
     id: 'curated-cabana-3',
     src: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1400&q=80',
-    title: 'Lantern-Lit Evening Pavilion',
+    title: 'Jungle Life Sanctuary — Evening Woodland Pavilion',
     category: 'Cabana',
   },
 ];
@@ -54,19 +54,19 @@ const CURATED_NATURE_PHOTOS: GalleryPhoto[] = [
   {
     id: 'curated-nature-1',
     src: '/images/sigiriya-lion-rock.jpg',
-    title: 'Morning Mist Over Sigiriya Lion Rock',
+    title: 'Nearby Sigiriya Lion Rock (7 min drive)',
     category: 'Nature & Views',
   },
   {
     id: 'curated-nature-2',
     src: '/images/kandalama-reservoir.jpg',
-    title: 'Golden Hour Canopy & Tranquil Lakes',
+    title: 'Nearby Kandalama Lake & Forest Trails',
     category: 'Nature & Views',
   },
   {
     id: 'curated-nature-3',
     src: 'https://images.unsplash.com/photo-1564760055775-d63b17a55c44?auto=format&fit=crop&w=1400&q=80',
-    title: 'Wild Elephants of Minneriya Reserve',
+    title: 'Wild Elephants of Nearby Minneriya Reserve',
     category: 'Nature & Views',
   },
 ];
@@ -75,19 +75,19 @@ const CURATED_TEA_RITUAL_PHOTOS: GalleryPhoto[] = [
   {
     id: 'curated-tea-1',
     src: '/images/ceylon-bed-tea-veranda.jpg',
-    title: 'Morning Ceylon Bed Tea on the Veranda',
+    title: 'Morning Ceylon Bed Tea at Jungle Life Sanctuary',
     category: 'Tea & Rituals',
   },
   {
     id: 'curated-tea-2',
     src: '/images/welcome-herbal-refreshments.jpg',
-    title: 'Welcome Herbal Infusion & Refreshments',
+    title: 'Jungle Life Sanctuary — Welcome Herbal Refreshments',
     category: 'Tea & Rituals',
   },
   {
     id: 'curated-tea-3',
     src: 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=1400&q=80',
-    title: 'High-Grown Single-Estate Ceylon Tea Ritual',
+    title: 'Single-Estate Ceylon Tea Ritual at Jungle Life',
     category: 'Tea & Rituals',
   },
 ];
@@ -246,9 +246,9 @@ export function GallerySection({ cabanas }: GallerySectionProps) {
             Moments at the Sanctuary
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-charcoal-muted sm:text-base">
-            Step inside our architectural timber cabanas, misty morning views
-            toward Lion Rock, and complimentary morning Ceylon bed tea on your
-            private timber veranda.
+            Step inside Kumbuk Forest Cabana and Jungle Life Sanctuary, explore
+            nearby Sigiriya wilderness landmarks, and savor complimentary
+            morning Ceylon bed tea on your private forest veranda.
           </p>
         </motion.div>
 

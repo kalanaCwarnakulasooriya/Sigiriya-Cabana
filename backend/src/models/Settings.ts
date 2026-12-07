@@ -3,6 +3,9 @@ import mongoose, { Document, Model, Schema } from 'mongoose';
 export interface ISettings {
   usdToLkrRate: number;
   whatsappNumber: string;
+  whatsappReservations: string;
+  whatsappHelp: string;
+  whatsappGulf: string;
   contactEmail: string;
   heroTitle: string;
   heroSubtitle: string;
@@ -22,23 +25,39 @@ export interface ISettings {
 
 export interface ISettingsDocument extends ISettings, Document {}
 
+export const LEGACY_DEFAULT_CONTACT_EMAIL = 'reservations@sigiriyacabana.lk';
+
 export const LEGACY_DEFAULT_HERO_IMAGE =
   'https://images.unsplash.com/photo-1586611292717-f828b167408c?auto=format&fit=crop&w=1920&q=80';
 
 export const DEFAULT_HERO_IMAGE =
   'https://images.unsplash.com/photo-1705730639696-fa4fda20e008?auto=format&fit=crop&w=2400&q=85';
 
+export const LEGACY_DEFAULT_HERO_TITLES = [
+  'Eco-Luxury Sanctuary Beneath Sigiriya Rock',
+] as const;
+
+export const DEFAULT_HERO_TITLE = 'Nature’s Embrace in the Heart of Sigiriya';
+
 export const LEGACY_DEFAULT_HERO_SUBTITLE =
   'Three architectural forest cabanas nestled in Sri Lanka’s Cultural Triangle — where ancient wilderness meets unhurried luxury.';
 
+export const LEGACY_DEFAULT_HERO_SUBTITLES = [
+  LEGACY_DEFAULT_HERO_SUBTITLE,
+  'An intimate forest retreat in Sri Lanka’s Cultural Triangle — our flagship Lion Rock Canopy Cabana is open now for Phase 1 bookings, with two more architectural sanctuaries coming soon.',
+] as const;
+
 export const DEFAULT_HERO_SUBTITLE =
-  'An intimate forest retreat in Sri Lanka’s Cultural Triangle — our flagship Lion Rock Canopy Cabana is open now for Phase 1 bookings, with two more architectural sanctuaries coming soon.';
+  'Step into Jungle Life—an intimate three-cabana eco-retreat nestled within Sigiriya’s tranquil forest wilderness, just 7 minutes from Lion Rock. Our flagship Kumbuk Forest Cabana is open now for Phase 1 stays, with two new woodland sanctuaries arriving soon.';
 
 export const DEFAULT_SETTINGS: ISettings = {
   usdToLkrRate: 300,
   whatsappNumber: '+94771234567',
-  contactEmail: 'reservations@sigiriyacabana.lk',
-  heroTitle: 'Eco-Luxury Sanctuary Beneath Sigiriya Rock',
+  whatsappReservations: '+94771234567',
+  whatsappHelp: '+94771234567',
+  whatsappGulf: '+94771234567',
+  contactEmail: 'reservations@junglelifesigiriya.com',
+  heroTitle: DEFAULT_HERO_TITLE,
   heroSubtitle: DEFAULT_HERO_SUBTITLE,
   heroImage: DEFAULT_HERO_IMAGE,
   propertyAddress:
@@ -65,6 +84,21 @@ const settingsSchema = new Schema<ISettingsDocument>(
       required: [true, 'WhatsApp number is required'],
       trim: true,
       default: DEFAULT_SETTINGS.whatsappNumber,
+    },
+    whatsappReservations: {
+      type: String,
+      trim: true,
+      default: DEFAULT_SETTINGS.whatsappReservations,
+    },
+    whatsappHelp: {
+      type: String,
+      trim: true,
+      default: DEFAULT_SETTINGS.whatsappHelp,
+    },
+    whatsappGulf: {
+      type: String,
+      trim: true,
+      default: DEFAULT_SETTINGS.whatsappGulf,
     },
     contactEmail: {
       type: String,

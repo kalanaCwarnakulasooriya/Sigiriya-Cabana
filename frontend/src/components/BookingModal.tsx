@@ -33,6 +33,10 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import {
+  JUNGLE_LIFE_EMBLEM_PATH,
+  JUNGLE_LIFE_EMBLEM_VIEWBOX,
+} from '@/components/common/BrandLogo';
+import {
   createGuestBooking,
   fetchBookableExperiences,
   fetchCabanas,
@@ -281,8 +285,7 @@ export function BookingModal() {
   );
 
   // Guest details
-  const [adults, setAdults] = useState<number>(2);
-  const [children, setChildren] = useState<number>(0);
+  const [guests, setGuests] = useState<number>(2);
   const [guestName, setGuestName] = useState<string>('');
   const [guestEmail, setGuestEmail] = useState<string>('');
   const [guestPhone, setGuestPhone] = useState<string>('');
@@ -349,27 +352,18 @@ export function BookingModal() {
     const nextCheckInTime = saved?.checkInTime || DEFAULT_CHECK_IN_TIME;
     const nextCheckOutTime = saved?.checkOutTime || DEFAULT_CHECK_OUT_TIME;
 
-    let nextAdults = 2;
-    let nextChildren = 0;
+    let nextGuests = 2;
     if (prefill.guests && prefill.guests >= 1) {
-      if (saved && saved.adults + saved.children === prefill.guests) {
-        nextAdults = saved.adults;
-        nextChildren = saved.children;
-      } else {
-        nextAdults = prefill.guests;
-        nextChildren = 0;
-      }
+      nextGuests = Math.min(2, prefill.guests);
     } else if (saved) {
-      nextAdults = Math.max(1, saved.adults);
-      nextChildren = Math.max(0, saved.children);
+      nextGuests = Math.min(2, Math.max(1, saved.adults));
     }
 
     setCheckIn(nextCheckIn);
     setCheckOut(nextCheckOut);
     setCheckInTime(nextCheckInTime);
     setCheckOutTime(nextCheckOutTime);
-    setAdults(nextAdults);
-    setChildren(nextChildren);
+    setGuests(nextGuests);
     setGuestName(saved?.guestName || '');
     setGuestEmail(saved?.guestEmail || '');
     setGuestPhone(saved?.guestPhone || '');
@@ -400,7 +394,8 @@ export function BookingModal() {
 
         if (chosen) {
           setSelectedCabanaId(chosen._id);
-          setAdults((prev) => Math.min(Math.max(1, prev), chosen.maxGuests));
+          const maxCap = Math.min(2, Math.max(1, chosen.maxGuests));
+          setGuests((prev) => Math.min(Math.max(1, prev), maxCap));
         } else {
           setSelectedCabanaId('');
         }
@@ -449,8 +444,8 @@ export function BookingModal() {
       checkOut,
       checkInTime,
       checkOutTime,
-      adults,
-      children,
+      adults: guests,
+      children: 0,
       guestName,
       guestEmail,
       guestPhone,
@@ -466,8 +461,7 @@ export function BookingModal() {
     checkOut,
     checkInTime,
     checkOutTime,
-    adults,
-    children,
+    guests,
     guestName,
     guestEmail,
     guestPhone,
@@ -504,44 +498,23 @@ export function BookingModal() {
     };
   }, [isOpen, selectedCabanaId]);
 
-  // Clamp guest count whenever cabana changes
+  // Clamp guest count whenever cabana changes (strictly 1–2 guests per cabana)
+  const effectiveMaxGuests = Math.min(2, Math.max(1, selectedCabana?.maxGuests ?? 2));
+
   useEffect(() => {
     if (!selectedCabana) return;
-    if (adults > selectedCabana.maxGuests) {
-      setAdults(selectedCabana.maxGuests);
-      setChildren(0);
-    } else if (adults + children > selectedCabana.maxGuests) {
-      setChildren(Math.max(0, selectedCabana.maxGuests - adults));
+    if (guests > effectiveMaxGuests) {
+      setGuests(effectiveMaxGuests);
     }
-  }, [selectedCabana, adults, children]);
+  }, [selectedCabana, guests, effectiveMaxGuests]);
 
-  const adultOptions = useMemo(
+  const guestOptions = useMemo(
     () =>
-      Array.from(
-        { length: selectedCabana?.maxGuests ?? 3 },
-        (_, i) => i + 1
-      ).map((n) => ({
+      Array.from({ length: effectiveMaxGuests }, (_, i) => i + 1).map((n) => ({
         value: n,
-        label: `${n} ${n === 1 ? 'Adult' : 'Adults'}`,
+        label: `${n} ${n === 1 ? 'Guest' : 'Guests'}`,
       })),
-    [selectedCabana?.maxGuests]
-  );
-
-  const childOptions = useMemo(
-    () =>
-      Array.from(
-        {
-          length: Math.max(
-            1,
-            (selectedCabana?.maxGuests ?? 3) - adults + 1
-          ),
-        },
-        (_, i) => i
-      ).map((n) => ({
-        value: n,
-        label: `${n} ${n === 1 ? 'Child' : 'Children'}`,
-      })),
-    [selectedCabana?.maxGuests, adults]
+    [effectiveMaxGuests]
   );
 
   const nights = calculateNights(checkIn, checkOut);
@@ -733,11 +706,11 @@ export function BookingModal() {
     if (hasOverlap) {
       return 'Your selected dates overlap with an unavailable or booked period. Please select open dates.';
     }
-    if (adults < 1) {
-      return 'At least 1 adult guest is required.';
+    if (guests < 1) {
+      return 'At least 1 guest is required.';
     }
-    if (adults + children > selectedCabana.maxGuests) {
-      return `Total guests (${adults + children}) exceeds the maximum capacity of ${selectedCabana.maxGuests} for ${selectedCabana.name}.`;
+    if (guests > effectiveMaxGuests) {
+      return `Guest count (${guests}) exceeds the maximum capacity of ${effectiveMaxGuests} guests for ${selectedCabana.name}.`;
     }
     return null;
   };
@@ -845,8 +818,8 @@ export function BookingModal() {
         checkOut,
         checkInTime,
         checkOutTime,
-        adults,
-        children,
+        adults: guests,
+        children: 0,
         addOns: selectedAddOns,
         currency,
         exchangeRate: usdToLkrRate,
@@ -919,7 +892,7 @@ export function BookingModal() {
       meta?.cabanaName ||
       (typeof confirmedBooking.cabanaId === 'object'
         ? confirmedBooking.cabanaId.name
-        : selectedCabana?.name || 'Sigiriya Cabana');
+        : selectedCabana?.name || 'Jungle Life — Sigiriya');
     const receiptCheckIn = meta?.checkIn || confirmedBooking.checkIn.slice(0, 10);
     const receiptCheckOut =
       meta?.checkOut || confirmedBooking.checkOut.slice(0, 10);
@@ -972,13 +945,16 @@ export function BookingModal() {
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Sigiriya Cabana Receipt — ${escapeHtml(bookingReferenceId)}</title>
+  <title>Jungle Life — Sigiriya Receipt — ${escapeHtml(bookingReferenceId)}</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1B362D; background: #FAF8F5; margin: 0; padding: 32px; }
     .card { max-width: 680px; margin: 0 auto; background: #fff; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden; }
-    .header { background: #1B362D; color: #FAF8F5; padding: 28px 32px; display: flex; justify-content: space-between; align-items: center; }
-    .brand { font-family: Georgia, serif; font-size: 24px; letter-spacing: 0.04em; margin: 0; }
-    .sub { font-size: 12px; color: #E3CC99; margin-top: 4px; }
+    .header { background: #1B362D; color: #F5F2EB; padding: 28px 32px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    .brand-lockup { display: flex; align-items: center; gap: 14px; }
+    .brand-emblem { width: 52px; height: auto; flex-shrink: 0; }
+    .brand { font-family: Georgia, serif; font-size: 22px; letter-spacing: 0.12em; text-transform: uppercase; margin: 0; color: #F5F2EB; }
+    .sub { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #C88A55; margin-top: 4px; }
+    .loc { font-size: 11px; color: #E3CC99; margin-top: 3px; opacity: 0.9; }
     .badge { display: inline-block; padding: 6px 12px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; background: ${
       isPaidOnlineConfirmation ? '#DCFCE7' : '#FEF3C7'
     }; color: ${isPaidOnlineConfirmation ? '#166534' : '#92400E'}; }
@@ -997,9 +973,15 @@ export function BookingModal() {
 <body>
   <div class="card">
     <div class="header">
-      <div>
-        <h1 class="brand">Sigiriya Cabana</h1>
-        <div class="sub">Eco-Luxury Sanctuary &bull; Sigiriya, Sri Lanka</div>
+      <div class="brand-lockup">
+        <svg class="brand-emblem" viewBox="${JUNGLE_LIFE_EMBLEM_VIEWBOX}" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="${JUNGLE_LIFE_EMBLEM_PATH}" fill="#F5F2EB" fill-rule="evenodd" clip-rule="evenodd" />
+        </svg>
+        <div>
+          <h1 class="brand">Jungle Life</h1>
+          <div class="sub">Nature&rsquo;s Embrace</div>
+          <div class="loc">Jungle Life — Sigiriya &bull; Sri Lanka</div>
+        </div>
       </div>
       <span class="badge">${
         isPaidOnlineConfirmation
@@ -1036,13 +1018,11 @@ export function BookingModal() {
           <div class="label">Sanctuary</div>
           <div class="val">${escapeHtml(cabanaName)}</div>
           <div style="font-size:12px;color:#525B56;margin-top:2px">${
-            confirmedBooking.adults
-          } ${confirmedBooking.adults === 1 ? 'Adult' : 'Adults'}${
-            confirmedBooking.children > 0
-              ? `, ${confirmedBooking.children} ${
-                  confirmedBooking.children === 1 ? 'Child' : 'Children'
-                }`
-              : ''
+            confirmedBooking.adults + confirmedBooking.children
+          } ${
+            confirmedBooking.adults + confirmedBooking.children === 1
+              ? 'Guest'
+              : 'Guests'
           }</div>
         </div>
         <div>
@@ -1075,7 +1055,10 @@ export function BookingModal() {
       </table>
 
       <div class="footer">
-        <strong>Sigiriya Cabana</strong> &bull; Sigiriya Sanctuary Road, Kimbissa, Sigiriya 21120, Sri Lanka<br/>
+        <strong>Jungle Life — Sigiriya</strong> &bull; ${escapeHtml(
+          settings.propertyAddress ||
+            'Sigiriya Sanctuary Road, Kimbissa, Sigiriya 21120, Sri Lanka'
+        )}<br/>
         Email: ${escapeHtml(settings.contactEmail)} &bull; Direct Line: ${escapeHtml(
           settings.whatsappNumber
         )}<br/>
@@ -1387,15 +1370,12 @@ export function BookingModal() {
                           Guests
                         </span>
                         <p className="font-semibold text-forest">
-                          {confirmedBooking.adults}{' '}
-                          {confirmedBooking.adults === 1 ? 'Adult' : 'Adults'}
-                          {confirmedBooking.children > 0
-                            ? `, ${confirmedBooking.children} ${
-                                confirmedBooking.children === 1
-                                  ? 'Child'
-                                  : 'Children'
-                              }`
-                            : ''}
+                          {confirmedBooking.adults + confirmedBooking.children}{' '}
+                          {confirmedBooking.adults +
+                            confirmedBooking.children ===
+                          1
+                            ? 'Guest'
+                            : 'Guests'}
                         </p>
                       </div>
                       <div>
@@ -1564,7 +1544,7 @@ export function BookingModal() {
                   <a
                     href={buildWhatsAppUrl(
                       settings.whatsappNumber,
-                      'Ayubowan! I would like to inquire about upcoming cabana availability at Sigiriya Cabana.'
+                      'Ayubowan! I would like to inquire about upcoming cabana availability at Jungle Life in Sigiriya.'
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -1661,7 +1641,7 @@ export function BookingModal() {
                                       </span>
                                       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-charcoal-muted">
                                         <Users className="h-3 w-3 text-[#C88A55]" />
-                                        Max {selectedCabana.maxGuests} Guests
+                                        Max {effectiveMaxGuests} Guests
                                       </span>
                                     </div>
                                     <p className="mt-1 truncate font-serif text-xl font-semibold text-forest">
@@ -1835,40 +1815,27 @@ export function BookingModal() {
                             )}
                           </div>
 
-                          {/* Guests (Adults & Children) */}
+                          {/* Guests (1–2 Guests per Cabana) */}
                           <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-luxury-sm">
                             <div className="mb-3 flex items-center justify-between gap-2">
                               <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-forest/75">
                                 Guests
                               </span>
-                              {selectedCabana && (
-                                <span className="text-[11px] text-charcoal-muted">
-                                  Up to {selectedCabana.maxGuests} guests
-                                </span>
-                              )}
+                              <span className="text-[11px] text-charcoal-muted">
+                                Max 2 guests per cabana
+                              </span>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-3">
-                              <LuxurySelect
-                                id="booking-adults"
-                                label="Adults"
-                                labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
-                                variant="field"
-                                value={adults}
-                                options={adultOptions}
-                                onChange={setAdults}
-                              />
-
-                              <LuxurySelect
-                                id="booking-children"
-                                label="Children"
-                                labelClassName="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted"
-                                variant="field"
-                                value={children}
-                                options={childOptions}
-                                onChange={setChildren}
-                              />
-                            </div>
+                            <LuxurySelect
+                              id="booking-guests"
+                              variant="field"
+                              icon={Users}
+                              openOnHover
+                              hoverCloseDelayMs={150}
+                              value={guests}
+                              options={guestOptions}
+                              onChange={setGuests}
+                            />
                           </div>
 
                           {/* Optional Experiences & Add-ons — Only rendered when active items exist in Admin */}
@@ -2187,13 +2154,8 @@ export function BookingModal() {
                                     Guests
                                   </span>
                                   <span className="font-semibold">
-                                    {adults}{' '}
-                                    {adults === 1 ? 'Adult' : 'Adults'}
-                                    {children > 0
-                                      ? `, ${children} ${
-                                          children === 1 ? 'Child' : 'Children'
-                                        }`
-                                      : ''}
+                                    {guests}{' '}
+                                    {guests === 1 ? 'Guest' : 'Guests'}
                                   </span>
                                 </div>
                                 <div className="flex items-center justify-between gap-2">

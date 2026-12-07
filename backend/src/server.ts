@@ -9,7 +9,7 @@ const startServer = async (): Promise<void> => {
     const app = createApp();
     const server = app.listen(env.port, () => {
       console.log(
-        `[Server] Sigiriya Cabana API running on http://localhost:${env.port} (${env.nodeEnv})`
+        `[Server] Jungle Life (Sigiriya) API running on http://localhost:${env.port} (${env.nodeEnv})`
       );
     });
 

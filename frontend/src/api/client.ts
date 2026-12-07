@@ -1,36 +1,11 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import type { ApiErrorPayload } from '@/types';
 
-export const ADMIN_TOKEN_STORAGE_KEY = 'sigiriya_cabana_admin_token';
-export const AUTH_EXPIRED_EVENT = 'sigiriya:auth-expired';
+export const AUTH_EXPIRED_EVENT = 'junglelife:auth-expired';
 
 const rawApiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 export const API_BASE_URL = rawApiUrl.replace(/\/+$/, '');
 export const API_ORIGIN = API_BASE_URL.replace(/\/api$/, '');
-
-export const getAdminToken = (): string | null => {
-  try {
-    return window.localStorage.getItem(ADMIN_TOKEN_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-};
-
-export const setAdminToken = (token: string): void => {
-  try {
-    window.localStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, token);
-  } catch {
-    // Ignore storage errors in restricted browsing contexts
-  }
-};
-
-export const clearAdminToken = (): void => {
-  try {
-    window.localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
-  } catch {
-    // Ignore storage errors
-  }
-};
 
 /**
  * Resolves relative `/uploads/...` paths returned by the backend into full URLs
@@ -52,31 +27,75 @@ export const resolveMediaUrl = (url: string): string => {
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 15000,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-// Automatically attach JWT Bearer token when available
-apiClient.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
-    const token = getAdminToken();
-    if (token && !config.headers.Authorization) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+interface RetryableRequestConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean;
+}
 
-// Handle expired admin sessions cleanly
+const SKIP_REFRESH_PATHS = [
+  '/auth/login',
+  '/auth/first-login-password',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/auth/challenge',
+];
+
+let activeRefreshPromise: Promise<boolean> | null = null;
+
+const refreshAccessCookie = async (): Promise<boolean> => {
+  if (!activeRefreshPromise) {
+    activeRefreshPromise = axios
+      .post(
+        `${API_BASE_URL}/auth/refresh`,
+        {},
+        {
+          withCredentials: true,
+          timeout: 10000,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      )
+      .then(() => true)
+      .catch(() => false)
+      .finally(() => {
+        activeRefreshPromise = null;
+      });
+  }
+  return activeRefreshPromise;
+};
+
+// Automatic 401 retry/refresh interceptor using HttpOnly refresh token cookie
 apiClient.interceptors.response.use(
   (response) => response,
-  (error: AxiosError<ApiErrorPayload>) => {
-    if (error.response?.status === 401 && getAdminToken()) {
-      clearAdminToken();
+  async (error: AxiosError<ApiErrorPayload>) => {
+    const originalConfig = error.config as RetryableRequestConfig | undefined;
+    const status = error.response?.status;
+    const requestUrl = originalConfig?.url || '';
+
+    const shouldSkipRefresh = SKIP_REFRESH_PATHS.some((path) =>
+      requestUrl.includes(path)
+    );
+
+    if (
+      status === 401 &&
+      originalConfig &&
+      !originalConfig._retry &&
+      !shouldSkipRefresh
+    ) {
+      originalConfig._retry = true;
+      const refreshed = await refreshAccessCookie();
+      if (refreshed) {
+        return apiClient(originalConfig);
+      }
       window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
     }
+
     return Promise.reject(error);
   }
 );
@@ -92,6 +111,18 @@ export const extractApiErrorMessage = (
     return error.message;
   }
   return fallback;
+};
+
+export const extractApiErrorDetails = <T = Record<string, unknown>>(
+  error: unknown
+): T | null => {
+  if (axios.isAxiosError<ApiErrorPayload>(error)) {
+    const details = error.response?.data?.details;
+    if (details && typeof details === 'object') {
+      return details as T;
+    }
+  }
+  return null;
 };
 
 export default apiClient;

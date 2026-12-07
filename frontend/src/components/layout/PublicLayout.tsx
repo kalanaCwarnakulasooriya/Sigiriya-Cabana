@@ -1,7 +1,7 @@
 import { Outlet } from 'react-router-dom';
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
-import { FloatingWhatsApp } from './FloatingWhatsApp';
+import { BackToTopButton } from './BackToTopButton';
 import { BookingModal } from '@/components/BookingModal';
 
 export function PublicLayout() {
@@ -12,7 +12,7 @@ export function PublicLayout() {
         <Outlet />
       </main>
       <Footer />
-      <FloatingWhatsApp />
+      <BackToTopButton />
       <BookingModal />
     </div>
   );

@@ -8,16 +8,33 @@ const parsePort = (value: string | undefined, fallback: number): number => {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 };
 
-const parseOrigins = (value: string | undefined): string[] | '*' => {
-  if (!value || value.trim() === '*') {
-    return '*';
+const DEFAULT_DEV_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+];
+
+const parseOrigins = (value: string | undefined): string[] => {
+  if (!value || value.trim() === '' || value.trim() === '*') {
+    return DEFAULT_DEV_ORIGINS;
   }
   const origins = value
     .split(',')
     .map((origin) => origin.trim())
-    .filter(Boolean);
-  return origins.length > 0 ? origins : '*';
+    .filter((origin) => Boolean(origin) && origin !== '*');
+  return origins.length > 0 ? origins : DEFAULT_DEV_ORIGINS;
 };
+
+const jwtSecret =
+  process.env.JWT_SECRET ||
+  'dev-jungle-life-sigiriya-jwt-secret-change-in-production';
+
+const jwtRefreshSecret =
+  process.env.JWT_REFRESH_SECRET || `${jwtSecret}-refresh-rotation`;
+
+const humanChallengeSecret =
+  process.env.HUMAN_CHALLENGE_SECRET || `${jwtSecret}-human-challenge`;
 
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -25,11 +42,17 @@ export const env = {
   port: parsePort(process.env.PORT, 5000),
   mongodbUri:
     process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/sigiriya-cabana',
-  jwtSecret:
-    process.env.JWT_SECRET ||
-    'dev-sigiriya-cabana-jwt-secret-change-in-production',
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
-  corsOrigin: parseOrigins(process.env.CORS_ORIGIN),
+  jwtSecret,
+  jwtRefreshSecret,
+  humanChallengeSecret,
+  jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '24h',
+  jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
+  corsOrigins: parseOrigins(process.env.CORS_ORIGIN),
+  frontendUrl: (
+    process.env.FRONTEND_URL ||
+    parseOrigins(process.env.CORS_ORIGIN)[0] ||
+    'http://localhost:5173'
+  ).replace(/\/+$/, ''),
   maxUploadSizeBytes:
     parsePort(process.env.MAX_UPLOAD_SIZE_MB, 5) * 1024 * 1024,
   uploadsDir: path.resolve(process.cwd(), 'uploads'),
@@ -38,6 +61,16 @@ export const env = {
   payhereMerchantSecret: process.env.PAYHERE_MERCHANT_SECRET || '',
   payhereSandbox: process.env.PAYHERE_SANDBOX !== 'false',
   stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
+  adminDefaultEmail:
+    process.env.ADMIN_EMAIL || 'reservations@junglelifesigiriya.com',
+  smtpHost: process.env.SMTP_HOST || '',
+  smtpPort: parsePort(process.env.SMTP_PORT, 587),
+  smtpSecure: process.env.SMTP_SECURE === 'true',
+  smtpUser: process.env.SMTP_USER || '',
+  smtpPass: process.env.SMTP_PASS || '',
+  smtpFrom:
+    process.env.SMTP_FROM ||
+    'Jungle Life Security <reservations@junglelifesigiriya.com>',
 } as const;
 
 if (env.isProd && !process.env.JWT_SECRET) {

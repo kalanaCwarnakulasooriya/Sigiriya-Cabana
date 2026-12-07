@@ -11,49 +11,114 @@ import {
   LogOut,
   Menu,
   Settings,
+  Shield,
   ShieldCheck,
   Sparkles,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/common/BrandLogo';
 import { ChangePasswordModal } from '@/components/admin/ChangePasswordModal';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import {
+  getDefaultAdminRoute,
+  getRoleMeta,
+  hasRoleAccess,
+} from '@/utils/rbac';
+import type { AdminRole } from '@/types';
 
-const ADMIN_NAV_ITEMS = [
-  { label: 'Dashboard', to: '/admin', icon: LayoutDashboard, end: true },
-  { label: 'Cabanas', to: '/admin/cabanas', icon: Home, end: false },
+interface AdminNavItem {
+  label: string;
+  to: string;
+  icon: LucideIcon;
+  end: boolean;
+  allowedRoles: readonly AdminRole[];
+}
+
+const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
+  {
+    label: 'Dashboard',
+    to: '/admin',
+    icon: LayoutDashboard,
+    end: true,
+    allowedRoles: ['super_admin', 'reservation_manager'],
+  },
+  {
+    label: 'Cabanas',
+    to: '/admin/cabanas',
+    icon: Home,
+    end: false,
+    allowedRoles: ['super_admin', 'reservation_manager'],
+  },
   {
     label: 'Bookings & Calendar',
     to: '/admin/bookings',
     icon: CalendarDays,
     end: false,
+    allowedRoles: ['super_admin', 'reservation_manager'],
   },
   {
     label: 'Attractions & Add-ons',
     to: '/admin/experiences',
     icon: Sparkles,
     end: false,
+    allowedRoles: ['super_admin', 'content_editor'],
   },
-  { label: 'Gallery', to: '/admin/gallery', icon: Images, end: false },
-  { label: 'Settings', to: '/admin/settings', icon: Settings, end: false },
+  {
+    label: 'Gallery',
+    to: '/admin/gallery',
+    icon: Images,
+    end: false,
+    allowedRoles: ['super_admin', 'content_editor'],
+  },
+  {
+    label: 'Settings',
+    to: '/admin/settings',
+    icon: Settings,
+    end: false,
+    allowedRoles: ['super_admin'],
+  },
+  {
+    label: 'Users & Security',
+    to: '/admin/security',
+    icon: ShieldCheck,
+    end: false,
+    allowedRoles: ['super_admin'],
+  },
 ];
 
 export function AdminLayout() {
-  const { admin, logout } = useAdminAuth();
+  const { admin, logout, clearSession } = useAdminAuth();
   const navigate = useNavigate();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
-  const handleSignOut = () => {
-    logout();
+  const visibleNavItems = ADMIN_NAV_ITEMS.filter((item) =>
+    hasRoleAccess(admin?.role, item.allowedRoles)
+  );
+  const roleMeta = getRoleMeta(admin?.role);
+  const defaultRoute = getDefaultAdminRoute(admin?.role);
+  const mustChangePassword = Boolean(admin?.mustChangePassword);
+
+  const handleSignOut = async () => {
+    await logout();
     navigate('/admin/login', { replace: true });
+  };
+
+  const handlePasswordChanged = () => {
+    setPasswordModalOpen(false);
+    navigate('/admin/login?passwordChanged=1', {
+      replace: true,
+      state: { passwordChanged: true },
+    });
+    clearSession();
   };
 
   const renderSidebarContent = (onNavClick?: () => void) => (
     <div className="flex h-full flex-col justify-between">
       <div>
-        <Link to="/admin" onClick={onNavClick} className="block">
-          <BrandLogo variant="light" />
+        <Link to={defaultRoute} onClick={onNavClick} className="block">
+          <BrandLogo variant="light" size="sm" />
         </Link>
 
         <p className="mt-8 px-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-light/70">
@@ -61,7 +126,7 @@ export function AdminLayout() {
         </p>
 
         <nav className="mt-3 space-y-1.5">
-          {ADMIN_NAV_ITEMS.map(({ label, to, icon: Icon, end }) => (
+          {visibleNavItems.map(({ label, to, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
@@ -83,15 +148,19 @@ export function AdminLayout() {
       </div>
 
       <div className="space-y-1.5 border-t border-white/10 pt-4">
-        <div className="mb-3 flex items-center gap-2.5 rounded-xl bg-white/5 px-3.5 py-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gold/20 text-gold-light">
-            <ShieldCheck className="h-4 w-4" />
+        <div className="mb-3 flex items-start gap-2.5 rounded-xl bg-white/5 px-3.5 py-2.5">
+          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gold/20 text-gold-light">
+            <Shield className="h-4 w-4" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-semibold text-cream">
-              {admin?.username || 'admin'}
+              {admin?.fullName || admin?.username || 'admin'}
             </p>
-            <p className="text-[10px] text-cream/60">Property Administrator</p>
+            <span
+              className={`mt-1 inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide ${roleMeta.sidebarBadgeClass}`}
+            >
+              {roleMeta.label}
+            </span>
           </div>
         </div>
 
@@ -180,7 +249,7 @@ export function AdminLayout() {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <BrandLogo variant="dark" showSubtext={false} />
+            <BrandLogo variant="dark" size="sm" showSubtext={false} />
           </div>
 
           <button
@@ -198,10 +267,12 @@ export function AdminLayout() {
         </main>
       </div>
 
-      {/* Change Password Modal */}
+      {/* Change Password Modal (also enforces first-login personal password setup) */}
       <ChangePasswordModal
-        isOpen={passwordModalOpen}
+        isOpen={passwordModalOpen || mustChangePassword}
+        forced={mustChangePassword}
         onClose={() => setPasswordModalOpen(false)}
+        onPasswordChanged={handlePasswordChanged}
       />
     </div>
   );

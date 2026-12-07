@@ -7,21 +7,26 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { AUTH_EXPIRED_EVENT } from '@/api/client';
 import {
-  AUTH_EXPIRED_EVENT,
-  clearAdminToken,
-  getAdminToken,
-  setAdminToken,
-} from '@/api/client';
-import { adminLogin, fetchCurrentAdmin } from '@/api/adminEndpoints';
+  adminLogin,
+  adminLogout,
+  fetchCurrentAdmin,
+  type LoginPayload,
+} from '@/api/adminEndpoints';
 import type { AdminUser } from '@/types';
+
+export type LoginOutcome =
+  | { requiresPasswordChange: false }
+  | { requiresPasswordChange: true; username: string; fullName?: string };
 
 interface AdminAuthContextValue {
   admin: AdminUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (username: string, password: string) => Promise<void>;
-  logout: () => void;
+  login: (payload: LoginPayload) => Promise<LoginOutcome>;
+  logout: () => Promise<void>;
+  clearSession: () => void;
 }
 
 const AdminAuthContext = createContext<AdminAuthContextValue | undefined>(
@@ -33,18 +38,10 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const verifySession = useCallback(async () => {
-    const token = getAdminToken();
-    if (!token) {
-      setAdmin(null);
-      setIsLoading(false);
-      return;
-    }
-
     try {
       const currentAdmin = await fetchCurrentAdmin();
       setAdmin(currentAdmin);
     } catch {
-      clearAdminToken();
       setAdmin(null);
     } finally {
       setIsLoading(false);
@@ -55,7 +52,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     void verifySession();
   }, [verifySession]);
 
-  // React immediately to 401 auth expiry events from Axios interceptor
+  // React immediately when HttpOnly session + refresh token expire
   useEffect(() => {
     const handleAuthExpired = () => {
       setAdmin(null);
@@ -66,17 +63,34 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (username: string, password: string) => {
-    const { token, admin: loggedInAdmin } = await adminLogin(
-      username,
-      password
-    );
-    setAdminToken(token);
-    setAdmin(loggedInAdmin);
+  const login = useCallback(
+    async (payload: LoginPayload): Promise<LoginOutcome> => {
+      const result = await adminLogin(payload);
+      if (result.requiresPasswordChange) {
+        setAdmin(null);
+        return {
+          requiresPasswordChange: true,
+          username: result.username,
+          fullName: result.fullName,
+        };
+      }
+      setAdmin(result.admin);
+      return { requiresPasswordChange: false };
+    },
+    []
+  );
+
+  const logout = useCallback(async () => {
+    try {
+      await adminLogout();
+    } catch {
+      // Even if network fails, clear client auth state cleanly
+    } finally {
+      setAdmin(null);
+    }
   }, []);
 
-  const logout = useCallback(() => {
-    clearAdminToken();
+  const clearSession = useCallback(() => {
     setAdmin(null);
   }, []);
 
@@ -87,8 +101,9 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       isLoading,
       login,
       logout,
+      clearSession,
     }),
-    [admin, isLoading, login, logout]
+    [admin, isLoading, login, logout, clearSession]
   );
 
   return (

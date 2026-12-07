@@ -10,7 +10,7 @@ import {
   rejectBooking,
   updateBookingStatus,
 } from '../controllers/bookingController';
-import { authenticateAdmin } from '../middleware/auth';
+import { authenticateAdmin, requireRole } from '../middleware/auth';
 
 const router = Router();
 
@@ -18,13 +18,20 @@ const router = Router();
 router.post('/', createBooking);
 router.get('/unavailable/:cabanaId', getUnavailableDates);
 
-// Admin-protected routes (specific paths before :id)
-router.post('/block', authenticateAdmin, createManualDateBlock);
-router.get('/', authenticateAdmin, getAllBookings);
-router.get('/:id', authenticateAdmin, getBookingById);
-router.patch('/:id/approve', authenticateAdmin, approveBooking);
-router.patch('/:id/reject', authenticateAdmin, rejectBooking);
-router.patch('/:id/status', authenticateAdmin, updateBookingStatus);
-router.delete('/:id', authenticateAdmin, deleteBooking);
+// Admin-protected routes (Super Admin & Reservation Manager)
+const bookingAccess = [
+  authenticateAdmin,
+  requireRole('super_admin', 'reservation_manager'),
+];
+
+router.post('/block', ...bookingAccess, createManualDateBlock);
+router.get('/', ...bookingAccess, getAllBookings);
+router.get('/:id', ...bookingAccess, getBookingById);
+router.patch('/:id/approve', ...bookingAccess, approveBooking);
+router.patch('/:id/reject', ...bookingAccess, rejectBooking);
+router.patch('/:id/status', ...bookingAccess, updateBookingStatus);
+router.patch('/:id', ...bookingAccess, updateBookingStatus);
+router.put('/:id', ...bookingAccess, updateBookingStatus);
+router.delete('/:id', ...bookingAccess, deleteBooking);
 
 export default router;

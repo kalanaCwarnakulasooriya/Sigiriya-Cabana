@@ -126,6 +126,9 @@ export interface SiteSettings {
   _id?: string;
   usdToLkrRate: number;
   whatsappNumber: string;
+  whatsappReservations?: string;
+  whatsappHelp?: string;
+  whatsappGulf?: string;
   contactEmail: string;
   heroTitle: string;
   heroSubtitle: string;
@@ -140,9 +143,64 @@ export interface SiteSettings {
   updatedAt?: string;
 }
 
+export type AdminRole =
+  | 'super_admin'
+  | 'reservation_manager'
+  | 'content_editor';
+
+export type AdminStatus = 'active' | 'suspended';
+
 export interface AdminUser {
   id: string;
   username: string;
+  fullName?: string;
+  email?: string;
+  role: AdminRole;
+  status?: AdminStatus;
+  mustChangePassword?: boolean;
+  isPrimarySuperAdmin?: boolean;
+  lastLoginAt?: string | null;
+  createdAt?: string;
+}
+
+export type SecurityEventType =
+  | 'LOGIN_SUCCESS'
+  | 'LOGIN_FAILED'
+  | 'ACCOUNT_LOCKED'
+  | 'PASSWORD_RESET'
+  | 'PASSWORD_CHANGED'
+  | 'FIRST_LOGIN_PASSWORD_SET'
+  | 'LOGOUT'
+  | 'USER_CREATED'
+  | 'USER_ROLE_UPDATED'
+  | 'USER_DELETED';
+
+export type SecurityAuditCategory = 'all' | 'logins' | 'failed' | 'changes';
+
+export interface SecurityAuditLogEntry {
+  _id: string;
+  eventType: SecurityEventType;
+  adminId?: string | null;
+  username: string;
+  ipAddress: string;
+  userAgent: string;
+  details?: string;
+  createdAt: string;
+}
+
+export type HumanChallengeKind = 'math' | 'nature';
+
+export interface NatureChallengeOption {
+  id: 'leaf' | 'trees' | 'sun' | 'mountain' | 'bird' | 'flower';
+  label: string;
+}
+
+export interface HumanChallengeData {
+  challengeToken: string;
+  kind: HumanChallengeKind;
+  prompt: string;
+  options?: NatureChallengeOption[];
+  expiresInSeconds: number;
 }
 
 export interface ApiResponse<T> {

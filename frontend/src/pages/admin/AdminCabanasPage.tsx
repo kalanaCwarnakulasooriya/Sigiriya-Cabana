@@ -13,6 +13,7 @@ import {
 import { fetchCabanas } from '@/api/endpoints';
 import { deleteCabana, updateCabanaStatus } from '@/api/adminEndpoints';
 import { extractApiErrorMessage } from '@/api/client';
+import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useCurrency } from '@/context/CurrencyContext';
 import { SmartImage } from '@/components/common/SmartImage';
 import { EditCabanaModal } from '@/components/admin/EditCabanaModal';
@@ -32,7 +33,9 @@ const STATUS_BADGE_STYLES: Record<CabanaStatus, string> = {
 };
 
 export function AdminCabanasPage() {
+  const { admin } = useAdminAuth();
   const { convertUsdToLkr } = useCurrency();
+  const canManageStructure = admin?.role === 'super_admin';
   const [cabanas, setCabanas] = useState<Cabana[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -145,14 +148,16 @@ export function AdminCabanasPage() {
             />
             Refresh
           </button>
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="btn-terracotta py-2.5 text-xs"
-          >
-            <Plus className="h-4 w-4" />
-            Add New Cabana
-          </button>
+          {canManageStructure && (
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="btn-terracotta py-2.5 text-xs"
+            >
+              <Plus className="h-4 w-4" />
+              Add New Cabana
+            </button>
+          )}
         </div>
       </div>
 
@@ -295,29 +300,31 @@ export function AdminCabanasPage() {
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(cabana)}
-                          className="btn-primary py-2.5 text-xs sm:text-sm"
-                        >
-                          <Edit3 className="h-4 w-4" />
-                          Edit Details & Photos
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingId === cabana._id}
-                          onClick={() => void handleDeleteCabana(cabana)}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60 sm:text-sm"
-                        >
-                          {deletingId === cabana._id ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-4 w-4" />
-                          )}
-                          Delete
-                        </button>
-                      </div>
+                      {canManageStructure && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(cabana)}
+                            className="btn-primary py-2.5 text-xs sm:text-sm"
+                          >
+                            <Edit3 className="h-4 w-4" />
+                            Edit Details & Photos
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingId === cabana._id}
+                            onClick={() => void handleDeleteCabana(cabana)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60 sm:text-sm"
+                          >
+                            {deletingId === cabana._id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-4 w-4" />
+                            )}
+                            Delete
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

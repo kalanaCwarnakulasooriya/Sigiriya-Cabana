@@ -114,6 +114,18 @@ export const fetchGalleryItems = async (
   return data.data;
 };
 
+export interface CreateInquiryPayload {
+  name: string;
+  email: string;
+  topic: string;
+  message: string;
+}
+
+export interface GuestInquiryResult {
+  message: string;
+  deliveredVia: 'smtp' | 'console';
+}
+
 export const createGuestBooking = async (
   payload: CreateBookingPayload
 ): Promise<Booking> => {
@@ -122,4 +134,18 @@ export const createGuestBooking = async (
     payload
   );
   return data.data;
+};
+
+export const submitGuestInquiry = async (
+  payload: CreateInquiryPayload
+): Promise<GuestInquiryResult> => {
+  const { data } = await apiClient.post<
+    ApiResponse<{ deliveredVia: 'smtp' | 'console' }>
+  >('/inquiries', payload);
+  return {
+    message:
+      data.message ||
+      'Thank you! Your inquiry has been sent to our Jungle Life concierge.',
+    deliveredVia: data.data?.deliveredVia ?? 'console',
+  };
 };

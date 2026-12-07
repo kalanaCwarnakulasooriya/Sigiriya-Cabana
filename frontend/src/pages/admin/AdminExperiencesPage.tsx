@@ -360,15 +360,37 @@ export function AdminExperiencesPage() {
   };
 
   const handleUsdChange = (nextUsd: string) => {
-    const parsed = Number(nextUsd);
-    setAddOnForm((prev) => ({
-      ...prev,
-      priceUSD: nextUsd,
-      priceLKR:
-        nextUsd.trim() !== '' && Number.isFinite(parsed) && parsed >= 0
-          ? String(Math.round(parsed * usdToLkrRate))
-          : '',
-    }));
+    setAddOnForm((prev) => {
+      if (nextUsd.trim() === '') {
+        return { ...prev, priceUSD: '', priceLKR: '' };
+      }
+      const parsed = Number(nextUsd);
+      return {
+        ...prev,
+        priceUSD: nextUsd,
+        priceLKR:
+          Number.isFinite(parsed) && parsed >= 0 && usdToLkrRate > 0
+            ? String(Math.round(parsed * usdToLkrRate))
+            : prev.priceLKR,
+      };
+    });
+  };
+
+  const handleLkrChange = (nextLkr: string) => {
+    setAddOnForm((prev) => {
+      if (nextLkr.trim() === '') {
+        return { ...prev, priceLKR: '', priceUSD: '' };
+      }
+      const parsed = Number(nextLkr);
+      return {
+        ...prev,
+        priceLKR: nextLkr,
+        priceUSD:
+          Number.isFinite(parsed) && parsed >= 0 && usdToLkrRate > 0
+            ? String(Number((parsed / usdToLkrRate).toFixed(2)))
+            : prev.priceUSD,
+      };
+    });
   };
 
   const handleSubmitAddOn = async (e: FormEvent) => {
@@ -380,15 +402,20 @@ export function AdminExperiencesPage() {
       setError('Please enter a name for the booking add-on.');
       return;
     }
-    if (!Number.isFinite(parsedUsd) || parsedUsd < 0) {
+    if (
+      addOnForm.priceUSD.trim() === '' ||
+      !Number.isFinite(parsedUsd) ||
+      parsedUsd < 0
+    ) {
       setError('Please enter a valid USD price.');
       return;
     }
 
     const parsedLkr =
       addOnForm.priceLKR.trim() !== '' &&
-      Number.isFinite(Number(addOnForm.priceLKR))
-        ? Number(addOnForm.priceLKR)
+      Number.isFinite(Number(addOnForm.priceLKR)) &&
+      Number(addOnForm.priceLKR) >= 0
+        ? Math.round(Number(addOnForm.priceLKR))
         : Math.round(parsedUsd * usdToLkrRate);
 
     setIsSavingAddOn(true);
@@ -1107,41 +1134,50 @@ export function AdminExperiencesPage() {
                   />
                 </label>
 
-                <label className="block">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-charcoal-muted">
-                    Price (USD) *
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    required
-                    value={addOnForm.priceUSD}
-                    onChange={(e) => handleUsdChange(e.target.value)}
-                    placeholder="45"
-                    className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-                  />
-                </label>
+                <div className="sm:col-span-2 rounded-2xl border border-forest/10 bg-cream/60 p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/80">
+                      Pricing (Two-Way USD ↔ LKR Auto-Sync)
+                    </span>
+                    <span className="inline-flex items-center rounded-full border border-terracotta/25 bg-white px-2.5 py-0.5 text-[11px] font-medium text-terracotta-700">
+                      Live Rate: 1 USD = Rs. {usdToLkrRate.toFixed(2)}
+                    </span>
+                  </div>
 
-                <label className="block">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-charcoal-muted">
-                    Price (LKR) — Live rate {usdToLkrRate.toFixed(2)} LKR/USD
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="100"
-                    value={addOnForm.priceLKR}
-                    onChange={(e) =>
-                      setAddOnForm((prev) => ({
-                        ...prev,
-                        priceLKR: e.target.value,
-                      }))
-                    }
-                    placeholder={sampleLkrPlaceholder}
-                    className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-                  />
-                </label>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-charcoal-muted">
+                        Price (USD $) *
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        required
+                        value={addOnForm.priceUSD}
+                        onChange={(e) => handleUsdChange(e.target.value)}
+                        placeholder="45"
+                        className="mt-1 w-full rounded-xl border border-forest/15 bg-white px-3.5 py-2.5 text-sm font-semibold text-forest focus:border-terracotta focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-charcoal-muted">
+                        Price (LKR Rs.) *
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        required
+                        value={addOnForm.priceLKR}
+                        onChange={(e) => handleLkrChange(e.target.value)}
+                        placeholder={sampleLkrPlaceholder}
+                        className="mt-1 w-full rounded-xl border border-forest/15 bg-white px-3.5 py-2.5 text-sm font-semibold text-forest focus:border-terracotta focus:outline-none"
+                      />
+                    </label>
+                  </div>
+                </div>
 
                 {/* Icon Picker */}
                 <div className="sm:col-span-2">

@@ -9,9 +9,10 @@ import {
   Eye,
   Maximize2,
   MessageCircle,
-  Mountain,
   RefreshCw,
   Sparkles,
+  TreePine,
+  Trees,
   Users,
   X,
 } from 'lucide-react';
@@ -35,15 +36,15 @@ const CONCISE_UPCOMING_COPY: Record<
   string,
   { legacyPrefix: string; concise: string }
 > = {
-  'kandalama-mist-treehouse': {
+  'tusker-trail-cabana': {
     legacyPrefix: 'Designed for couples seeking pure seclusion',
     concise:
-      'Suspended among century-old kumbuk and ebony trees, this secluded treehouse opens via woven rattan screens onto a wraparound stargazing deck. Unwind in a hand-carved copper soaking tub with complimentary morning Ceylon bed tea framed by zero-plastic eco-luxury.',
+      'Tucked quietly among native kumbuk and ebony trees, this ground-level eco-cabana pairs warm timber interiors with an open-air garden veranda and zero-plastic luxury.',
   },
-  'pidurangala-horizon-villa': {
+  'banyan-shade-cabana': {
     legacyPrefix: 'Our largest sanctuary, Pidurangala Horizon Villa blends',
     concise:
-      'Our largest sanctuary pairs earthen tropical modernism with an infinity-edge salt plunge pool and dual indoor-outdoor lounging pavilions. Wake to complimentary morning Ceylon bed tea on your shaded veranda overlooking the tranquil Sigiriya forest canopy.',
+      'Our largest ground-level sanctuary blends tropical Sri Lankan architecture with serene forest seclusion—crafted for unhurried mornings, birdsong, and peaceful woodland evenings.',
   },
 };
 
@@ -295,7 +296,7 @@ export function CabanasSection({
                             <span className="h-1 w-1 rounded-full bg-terracotta/50" />
                             <span className="inline-flex items-center gap-1 text-forest/75">
                               <Users className="h-3.5 w-3.5" />
-                              Up to {cabana.maxGuests} Guests
+                              Max {cabana.maxGuests} Guests
                             </span>
                           </div>
 
@@ -311,7 +312,7 @@ export function CabanasSection({
                           <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-forest/10 py-2.5 text-xs font-medium text-forest">
                             <span className="inline-flex items-center gap-1.5">
                               <Maximize2 className="h-3.5 w-3.5 shrink-0 text-terracotta" />
-                              <span>85 m² Sanctuary</span>
+                              <span>85 m² Forest Sanctuary</span>
                             </span>
                             <span className="hidden h-3 w-px bg-forest/15 sm:inline-block" />
                             <span className="inline-flex items-center gap-1.5">
@@ -320,8 +321,13 @@ export function CabanasSection({
                             </span>
                             <span className="hidden h-3 w-px bg-forest/15 sm:inline-block" />
                             <span className="inline-flex items-center gap-1.5">
-                              <Mountain className="h-3.5 w-3.5 shrink-0 text-terracotta" />
-                              <span>Direct Lion Rock View</span>
+                              <TreePine className="h-3.5 w-3.5 shrink-0 text-terracotta" />
+                              <span>Private Forest Veranda</span>
+                            </span>
+                            <span className="hidden h-3 w-px bg-forest/15 sm:inline-block" />
+                            <span className="inline-flex items-center gap-1.5">
+                              <Trees className="h-3.5 w-3.5 shrink-0 text-terracotta" />
+                              <span>Lush Jungle Garden View</span>
                             </span>
                           </div>
 
@@ -469,7 +475,7 @@ export function CabanasSection({
                         : 'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
                       const whatsappHref = buildWhatsAppUrl(
                         settings.whatsappNumber,
-                        `Ayubowan! I would love to be notified when "${cabana.name}" opens for bookings at Sigiriya Cabana.`
+                        `Ayubowan! I would love to be notified when "${cabana.name}" opens for bookings at Jungle Life in Sigiriya.`
                       );
 
                       return (
@@ -506,7 +512,7 @@ export function CabanasSection({
                             {/* Capacity Badge */}
                             <div className="absolute bottom-4 left-4 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-cream backdrop-blur-md">
                               <Users className="h-3.5 w-3.5" />
-                              Up to {cabana.maxGuests} Guests
+                              Max {cabana.maxGuests} Guests
                             </div>
 
                             {/* Rates Announced Soon Badge (hides price estimates on upcoming cabanas) */}

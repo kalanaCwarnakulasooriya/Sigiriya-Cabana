@@ -36,6 +36,12 @@ import {
 
 const ACTIVE_BOOKING_STATUSES: BookingStatus[] = ['Pending', 'Confirmed'];
 
+const PAID_BOOKING_IMMUTABLE_MESSAGE =
+  'Paid online card reservations cannot be cancelled or deleted.';
+
+const isPaidBooking = (booking: { paymentStatus?: string }): boolean =>
+  booking.paymentStatus === 'paid';
+
 const isValidBookingStatus = (status: unknown): status is BookingStatus => {
   return (
     typeof status === 'string' &&
@@ -530,6 +536,10 @@ export const rejectBooking = asyncHandler(
       throw new AppError('Booking not found.', 404);
     }
 
+    if (isPaidBooking(booking)) {
+      throw new AppError(PAID_BOOKING_IMMUTABLE_MESSAGE, 403);
+    }
+
     booking.status = 'Cancelled';
     const rejectionNotes =
       typeof req.body?.notes === 'string' ? req.body.notes.trim() : '';
@@ -556,8 +566,19 @@ export const updateBookingStatus = asyncHandler(
       throw new AppError('Invalid booking ID.', 400);
     }
 
-    const { status, notes } = req.body as { status?: unknown; notes?: unknown };
-    if (!isValidBookingStatus(status)) {
+    const { status: rawStatus, notes } = req.body as {
+      status?: unknown;
+      notes?: unknown;
+    };
+
+    const normalizedStatus =
+      typeof rawStatus === 'string'
+        ? BOOKING_STATUSES.find(
+            (s) => s.toLowerCase() === rawStatus.trim().toLowerCase()
+          )
+        : undefined;
+
+    if (!isValidBookingStatus(normalizedStatus)) {
       throw new AppError(
         `Invalid status. Allowed values: ${BOOKING_STATUSES.join(', ')}.`,
         400
@@ -569,8 +590,12 @@ export const updateBookingStatus = asyncHandler(
       throw new AppError('Booking not found.', 404);
     }
 
+    if (normalizedStatus === 'Cancelled' && isPaidBooking(booking)) {
+      throw new AppError(PAID_BOOKING_IMMUTABLE_MESSAGE, 403);
+    }
+
     if (
-      ACTIVE_BOOKING_STATUSES.includes(status) &&
+      ACTIVE_BOOKING_STATUSES.includes(normalizedStatus) &&
       booking.status === 'Cancelled'
     ) {
       const overlapping = await findOverlappingBooking({
@@ -588,7 +613,7 @@ export const updateBookingStatus = asyncHandler(
       }
     }
 
-    booking.status = status;
+    booking.status = normalizedStatus;
     if (typeof notes === 'string') {
       booking.notes = notes.trim();
     }
@@ -597,7 +622,7 @@ export const updateBookingStatus = asyncHandler(
 
     res.status(200).json({
       success: true,
-      message: `Booking status updated to "${status}".`,
+      message: `Booking status updated to "${normalizedStatus}".`,
       data: await booking.populate('cabanaId', 'name slug status'),
     });
   }
@@ -703,10 +728,16 @@ export const deleteBooking = asyncHandler(
       throw new AppError('Invalid booking ID.', 400);
     }
 
-    const booking = await Booking.findByIdAndDelete(id);
+    const booking = await Booking.findById(id);
     if (!booking) {
       throw new AppError('Booking or manual block not found.', 404);
     }
+
+    if (isPaidBooking(booking)) {
+      throw new AppError(PAID_BOOKING_IMMUTABLE_MESSAGE, 403);
+    }
+
+    await booking.deleteOne();
 
     res.status(200).json({
       success: true,

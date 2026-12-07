@@ -1,16 +1,19 @@
 import { useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
 import {
+  AlertCircle,
   CheckCircle2,
   Clock,
   ExternalLink,
+  Loader2,
   Mail,
   MapPin,
-  MessageCircle,
   Navigation,
   Phone,
   Send,
 } from 'lucide-react';
+import { extractApiErrorMessage } from '@/api/client';
+import { submitGuestInquiry } from '@/api/endpoints';
 import { useSettings } from '@/context/SettingsContext';
 import {
   LuxurySelect,
@@ -53,7 +56,9 @@ export function ContactSection() {
   const [email, setEmail] = useState('');
   const [topic, setTopic] = useState('Cabana Availability & Rates');
   const [message, setMessage] = useState('');
-  const [sentMode, setSentMode] = useState<'whatsapp' | 'email' | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const mapCoordinates =
     settings.mapCoordinates?.trim() || DEFAULT_MAP_COORDINATES;
@@ -65,39 +70,41 @@ export function ContactSection() {
   const propertyAddress =
     settings.propertyAddress?.trim() || DEFAULT_PROPERTY_ADDRESS;
 
-  const composeInquiryText = () => {
-    return [
-      `Ayubowan Sigiriya Cabana Concierge,`,
-      ``,
-      `Name: ${name || 'Guest'}`,
-      `Email: ${email || 'Not provided'}`,
-      `Topic: ${topic}`,
-      `Message: ${message || 'I would love more information about staying at your cabanas.'}`,
-    ].join('\n');
-  };
-
-  const handleWhatsAppSubmit = (e: FormEvent) => {
+  const handleEmailSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const url = buildWhatsAppUrl(
-      settings.whatsappNumber,
-      composeInquiryText()
-    );
-    window.open(url, '_blank', 'noopener,noreferrer');
-    setSentMode('whatsapp');
-  };
+    if (isSubmitting) return;
 
-  const handleEmailClick = () => {
-    const subject = encodeURIComponent(
-      `[Sigiriya Cabana Inquiry] ${topic} — ${name || 'Guest'}`
-    );
-    const body = encodeURIComponent(composeInquiryText());
-    window.location.href = `mailto:${settings.contactEmail}?subject=${subject}&body=${body}`;
-    setSentMode('email');
+    setSubmitError(null);
+    setSuccessMessage(null);
+    setIsSubmitting(true);
+
+    try {
+      const result = await submitGuestInquiry({
+        name: name.trim(),
+        email: email.trim(),
+        topic,
+        message: message.trim(),
+      });
+
+      setSuccessMessage(result.message);
+      setName('');
+      setEmail('');
+      setMessage('');
+    } catch (error) {
+      setSubmitError(
+        extractApiErrorMessage(
+          error,
+          'We could not send your inquiry right now. Please try again shortly.'
+        )
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const directWhatsAppUrl = buildWhatsAppUrl(
     settings.whatsappNumber,
-    'Ayubowan! I have a question regarding Sigiriya Cabana.'
+    'Ayubowan! I have a question regarding Jungle Life in Sigiriya.'
   );
 
   return (
@@ -137,11 +144,11 @@ export function ContactSection() {
             transition={{ duration: 0.6 }}
             className="flex flex-col gap-6 lg:col-span-7"
           >
-            {/* Google Map Centered on Sigiriya Cabana Exact Coordinates */}
+            {/* Google Map Centered on Jungle Life Sigiriya Exact Coordinates */}
             <div className="overflow-hidden rounded-3xl border border-forest/12 bg-white p-2 shadow-luxury-sm">
               <div className="relative h-80 overflow-hidden rounded-2xl bg-cream-deep sm:h-96">
                 <iframe
-                  title={`Sigiriya Cabana Location Map — ${mapCoordinates}`}
+                  title={`Jungle Life Sigiriya Location Map — ${mapCoordinates}`}
                   src={mapEmbedUrl}
                   loading="lazy"
                   referrerPolicy="no-referrer-when-downgrade"
@@ -237,7 +244,7 @@ export function ContactSection() {
               forest retreats? Send us a note and we’ll craft your stay.
             </p>
 
-            <form onSubmit={handleWhatsAppSubmit} className="mt-6 space-y-4">
+            <form onSubmit={handleEmailSubmit} className="mt-6 space-y-4">
               <label className="block">
                 <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
                   Your Name
@@ -245,8 +252,13 @@ export function ContactSection() {
                 <input
                   type="text"
                   required
+                  minLength={2}
+                  maxLength={120}
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (submitError) setSubmitError(null);
+                  }}
                   placeholder="Your full name"
                   className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
                 />
@@ -259,8 +271,12 @@ export function ContactSection() {
                 <input
                   type="email"
                   required
+                  maxLength={200}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (submitError) setSubmitError(null);
+                  }}
                   placeholder="you@example.com"
                   className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
                 />
@@ -282,36 +298,55 @@ export function ContactSection() {
                 <textarea
                   rows={4}
                   required
+                  minLength={5}
+                  maxLength={3000}
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
+                  onChange={(e) => {
+                    setMessage(e.target.value);
+                    if (submitError) setSubmitError(null);
+                  }}
                   placeholder="Share your preferred travel dates, group size, or any special requests..."
                   className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
                 />
               </label>
 
-              {sentMode && (
-                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  <span>
-                    {sentMode === 'whatsapp'
-                      ? 'WhatsApp concierge chat opened with your inquiry!'
-                      : 'Email draft opened in your mail client!'}
-                  </span>
+              {submitError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{submitError}</span>
                 </div>
               )}
 
-              <div className="flex flex-col gap-2.5 pt-2">
-                <button type="submit" className="btn-primary w-full py-3">
-                  <MessageCircle className="h-4 w-4 text-gold-light" />
-                  Send Instant WhatsApp Inquiry
-                </button>
-                <button
-                  type="button"
-                  onClick={handleEmailClick}
-                  className="btn-outline w-full py-2.5 text-xs sm:text-sm"
+              {successMessage && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800"
                 >
-                  <Send className="h-3.5 w-3.5" />
-                  Or Send via Email
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{successMessage}</span>
+                </div>
+              )}
+
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="btn-primary w-full bg-[#1B362D] py-3 text-white hover:bg-[#142922] disabled:cursor-not-allowed disabled:opacity-70"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Sending Inquiry...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-4 w-4" />
+                      Send Email Inquiry
+                    </>
+                  )}
                 </button>
               </div>
             </form>

@@ -20,12 +20,33 @@ export interface IGalleryItem {
 
 export interface IGalleryItemDocument extends IGalleryItem, Document {}
 
+export const LEGACY_GALLERY_TITLE_MAP: Record<string, string> = {
+  'Reclaimed Teak Bedroom Sanctuary':
+    'Kumbuk Forest Cabana — Reclaimed Teak Bedroom',
+  'Morning Mist Over Sigiriya Lion Rock':
+    'Nearby Sigiriya Lion Rock (7 min drive)',
+  'Morning Ceylon Bed Tea on the Veranda':
+    'Morning Ceylon Bed Tea at Jungle Life Sanctuary',
+  'Forest Canopy Timber Interior':
+    'Kumbuk Forest Cabana — Ground-Level Timber Interior',
+  'Golden Hour Canopy & Tranquil Lakes':
+    'Nearby Kandalama Lake & Forest Trails',
+  'Welcome Herbal Infusion & Refreshments':
+    'Jungle Life Sanctuary — Welcome Herbal Refreshments',
+  'Private Jungle Plunge Pool & Deck':
+    'Kumbuk Forest Cabana — Private Forest Plunge Pool',
+  'Wild Elephants of Minneriya Reserve':
+    'Wild Elephants of Nearby Minneriya Reserve',
+  'High-Grown Single-Estate Ceylon Tea Ritual':
+    'Single-Estate Ceylon Tea Ritual at Jungle Life',
+};
+
 export const DEFAULT_GALLERY_ITEMS: Omit<
   IGalleryItem,
   'createdAt' | 'updatedAt'
 >[] = [
   {
-    title: 'Reclaimed Teak Bedroom Sanctuary',
+    title: 'Kumbuk Forest Cabana — Reclaimed Teak Bedroom',
     category: 'Cabana',
     imageUrl:
       'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80',
@@ -33,42 +54,42 @@ export const DEFAULT_GALLERY_ITEMS: Omit<
     sortOrder: 0,
   },
   {
-    title: 'Morning Mist Over Sigiriya Lion Rock',
+    title: 'Nearby Sigiriya Lion Rock (7 min drive)',
     category: 'Nature & Views',
     imageUrl: '/images/sigiriya-lion-rock.jpg',
     isVisible: true,
     sortOrder: 1,
   },
   {
-    title: 'Morning Ceylon Bed Tea on the Veranda',
+    title: 'Morning Ceylon Bed Tea at Jungle Life Sanctuary',
     category: 'Tea & Rituals',
     imageUrl: '/images/ceylon-bed-tea-veranda.jpg',
     isVisible: true,
     sortOrder: 2,
   },
   {
-    title: 'Forest Canopy Timber Interior',
+    title: 'Kumbuk Forest Cabana — Ground-Level Timber Interior',
     category: 'Cabana',
     imageUrl: '/images/kandalama-treehouse-interior.jpg',
     isVisible: true,
     sortOrder: 3,
   },
   {
-    title: 'Golden Hour Canopy & Tranquil Lakes',
+    title: 'Nearby Kandalama Lake & Forest Trails',
     category: 'Nature & Views',
     imageUrl: '/images/kandalama-reservoir.jpg',
     isVisible: true,
     sortOrder: 4,
   },
   {
-    title: 'Welcome Herbal Infusion & Refreshments',
+    title: 'Jungle Life Sanctuary — Welcome Herbal Refreshments',
     category: 'Tea & Rituals',
     imageUrl: '/images/welcome-herbal-refreshments.jpg',
     isVisible: true,
     sortOrder: 5,
   },
   {
-    title: 'Private Jungle Plunge Pool & Deck',
+    title: 'Kumbuk Forest Cabana — Private Forest Plunge Pool',
     category: 'Cabana',
     imageUrl:
       'https://images.unsplash.com/photo-1675657144236-37e527572cae?auto=format&fit=crop&w=1400&q=80',
@@ -76,7 +97,7 @@ export const DEFAULT_GALLERY_ITEMS: Omit<
     sortOrder: 6,
   },
   {
-    title: 'Wild Elephants of Minneriya Reserve',
+    title: 'Wild Elephants of Nearby Minneriya Reserve',
     category: 'Nature & Views',
     imageUrl:
       'https://images.unsplash.com/photo-1564760055775-d63b17a55c44?auto=format&fit=crop&w=1400&q=80',
@@ -84,7 +105,7 @@ export const DEFAULT_GALLERY_ITEMS: Omit<
     sortOrder: 7,
   },
   {
-    title: 'High-Grown Single-Estate Ceylon Tea Ritual',
+    title: 'Single-Estate Ceylon Tea Ritual at Jungle Life',
     category: 'Tea & Rituals',
     imageUrl:
       'https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=1400&q=80',

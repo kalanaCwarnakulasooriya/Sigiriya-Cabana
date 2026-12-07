@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -33,6 +34,8 @@ export interface LuxuryDatePickerProps {
   error?: boolean;
   variant?: 'hero' | 'modal';
   showLegend?: boolean;
+  openOnHover?: boolean;
+  hoverCloseDelayMs?: number;
   className?: string;
   id?: string;
 }
@@ -196,6 +199,8 @@ export function LuxuryDatePicker({
   error = false,
   variant = 'hero',
   showLegend = false,
+  openOnHover = false,
+  hoverCloseDelayMs = 150,
   className = '',
   id,
 }: LuxuryDatePickerProps) {
@@ -206,15 +211,75 @@ export function LuxuryDatePicker({
   const [internalOpen, setInternalOpen] = useState(false);
   const open = isOpen !== undefined ? isOpen : internalOpen;
 
+  const closeTimerRef = useRef<number | null>(null);
+  const openedByHoverAtRef = useRef<number>(0);
+  const openedByHoverRef = useRef<boolean>(false);
+
+  const cancelCloseTimer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => cancelCloseTimer(), [cancelCloseTimer]);
+
   const setOpen = useCallback(
     (next: boolean) => {
+      cancelCloseTimer();
       if (isOpen === undefined) {
         setInternalOpen(next);
       }
       onOpenChange?.(next);
     },
-    [isOpen, onOpenChange]
+    [cancelCloseTimer, isOpen, onOpenChange]
   );
+
+  const handlePointerEnterTrigger = (
+    e: ReactPointerEvent<HTMLButtonElement>
+  ) => {
+    if (!openOnHover || e.pointerType !== 'mouse') return;
+    cancelCloseTimer();
+    if (!open) {
+      openedByHoverRef.current = true;
+      openedByHoverAtRef.current = Date.now();
+      setOpen(true);
+    }
+  };
+
+  const handlePointerEnterPopover = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!openOnHover || e.pointerType !== 'mouse') return;
+    cancelCloseTimer();
+  };
+
+  const handlePointerLeave = (
+    e: ReactPointerEvent<HTMLButtonElement | HTMLDivElement>
+  ) => {
+    if (!openOnHover || e.pointerType !== 'mouse') return;
+    cancelCloseTimer();
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      if (isOpen === undefined) {
+        setInternalOpen(false);
+      }
+      onOpenChange?.(false);
+    }, hoverCloseDelayMs);
+  };
+
+  const handleTriggerClick = () => {
+    cancelCloseTimer();
+    if (open) {
+      if (Date.now() - openedByHoverAtRef.current < 350) {
+        return;
+      }
+      openedByHoverRef.current = false;
+      setOpen(false);
+    } else {
+      openedByHoverRef.current = false;
+      openedByHoverAtRef.current = 0;
+      setOpen(true);
+    }
+  };
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -254,15 +319,18 @@ export function LuxuryDatePicker({
 
   const wasOpenRef = useRef(false);
 
-  // Sync displayed month & focus trigger smoothly when transitioning closed -> open (e.g., auto-advance from Check-in)
+  // Sync displayed month & focus trigger smoothly when transitioning closed -> open (skip focus on pure hover)
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       const target = getInitialMonth();
       setViewYear(target.year);
       setViewMonth(target.month);
-      triggerRef.current?.focus({ preventScroll: true });
+      if (!openedByHoverRef.current) {
+        triggerRef.current?.focus({ preventScroll: true });
+      }
     } else if (!open && wasOpenRef.current) {
       setHoveredDate(null);
+      openedByHoverRef.current = false;
     }
     wasOpenRef.current = open;
   }, [open, getInitialMonth]);
@@ -436,6 +504,8 @@ export function LuxuryDatePicker({
 
   const handleDaySelect = (iso: string) => {
     if (isDateDisabled(iso)) return;
+    cancelCloseTimer();
+    openedByHoverRef.current = false;
     onChange(iso);
     // Close self unless parent overrides open state (e.g. auto-advance)
     if (isOpen === undefined) {
@@ -500,6 +570,8 @@ export function LuxuryDatePicker({
                 role="dialog"
                 aria-modal="false"
                 aria-label={`${label} calendar`}
+                onPointerEnter={handlePointerEnterPopover}
+                onPointerLeave={handlePointerLeave}
                 initial={{
                   opacity: 0,
                   y: coords.placement === 'bottom' ? -6 : 6,
@@ -751,7 +823,9 @@ export function LuxuryDatePicker({
         ref={triggerRef}
         id={id}
         type="button"
-        onClick={() => setOpen(!open)}
+        onClick={handleTriggerClick}
+        onPointerEnter={handlePointerEnterTrigger}
+        onPointerLeave={handlePointerLeave}
         aria-haspopup="dialog"
         aria-expanded={open}
         className={triggerStyles}
