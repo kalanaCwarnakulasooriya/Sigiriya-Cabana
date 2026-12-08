@@ -1,88 +1,16 @@
 import { Request, Response } from 'express';
-import {
-  DEFAULT_SETTINGS,
-  LEGACY_DEFAULT_CONTACT_EMAIL,
-  LEGACY_DEFAULT_HERO_IMAGE,
-  LEGACY_DEFAULT_HERO_SUBTITLES,
-  LEGACY_DEFAULT_HERO_TITLES,
-  Settings,
-} from '../models';
+import { DEFAULT_SETTINGS, Settings } from '../models';
 import { AppError } from '../utils/AppError';
 import { asyncHandler } from '../utils/asyncHandler';
 
 const getOrCreateSettings = async () => {
-  let settings = await Settings.findOne();
+  let settings = await Settings.findOne().sort({ createdAt: 1 });
   if (!settings) {
-    settings = await Settings.create(DEFAULT_SETTINGS);
-  } else {
-    let dirty = false;
-    if (
-      !settings.contactEmail ||
-      settings.contactEmail === LEGACY_DEFAULT_CONTACT_EMAIL
-    ) {
-      settings.contactEmail = DEFAULT_SETTINGS.contactEmail;
-      dirty = true;
-    }
-    if (
-      !settings.heroTitle ||
-      (LEGACY_DEFAULT_HERO_TITLES as readonly string[]).includes(
-        settings.heroTitle
-      )
-    ) {
-      settings.heroTitle = DEFAULT_SETTINGS.heroTitle;
-      dirty = true;
-    }
-    if (settings.heroImage === LEGACY_DEFAULT_HERO_IMAGE) {
-      settings.heroImage = DEFAULT_SETTINGS.heroImage;
-      dirty = true;
-    }
-    if (
-      !settings.heroSubtitle ||
-      (LEGACY_DEFAULT_HERO_SUBTITLES as readonly string[]).includes(
-        settings.heroSubtitle
-      )
-    ) {
-      settings.heroSubtitle = DEFAULT_SETTINGS.heroSubtitle;
-      dirty = true;
-    }
-    if (!settings.whatsappReservations) {
-      settings.whatsappReservations =
-        settings.whatsappNumber || DEFAULT_SETTINGS.whatsappReservations;
-      dirty = true;
-    }
-    if (!settings.whatsappHelp) {
-      settings.whatsappHelp =
-        settings.whatsappNumber || DEFAULT_SETTINGS.whatsappHelp;
-      dirty = true;
-    }
-    if (!settings.whatsappGulf) {
-      settings.whatsappGulf =
-        settings.whatsappNumber || DEFAULT_SETTINGS.whatsappGulf;
-      dirty = true;
-    }
-    if (!settings.propertyAddress) {
-      settings.propertyAddress = DEFAULT_SETTINGS.propertyAddress;
-      dirty = true;
-    }
-    if (!settings.mapCoordinates) {
-      settings.mapCoordinates = DEFAULT_SETTINGS.mapCoordinates;
-      dirty = true;
-    }
-    if (!settings.mapPinUrl) {
-      settings.mapPinUrl = DEFAULT_SETTINGS.mapPinUrl;
-      dirty = true;
-    }
-    if (!settings.checkInTime) {
-      settings.checkInTime = DEFAULT_SETTINGS.checkInTime;
-      dirty = true;
-    }
-    if (!settings.checkOutTime) {
-      settings.checkOutTime = DEFAULT_SETTINGS.checkOutTime;
-      dirty = true;
-    }
-    if (dirty) {
-      await settings.save();
-    }
+    settings = await Settings.create({
+      ...DEFAULT_SETTINGS,
+      hasSeededAttractions: true,
+      hasSeededGallery: true,
+    });
   }
   return settings;
 };

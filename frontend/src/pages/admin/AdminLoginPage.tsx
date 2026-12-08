@@ -13,7 +13,10 @@ import {
   Loader2,
   Lock,
   Mail,
+  RefreshCw,
+  ScrollText,
   ShieldAlert,
+  ShieldCheck,
   User,
   X,
 } from 'lucide-react';
@@ -392,45 +395,113 @@ export function AdminLoginPage() {
     { label: 'Number (0-9)', met: resetStrength.hasNumber },
   ];
 
+  const securityHighlights = [
+    {
+      icon: RefreshCw,
+      label: 'HttpOnly Session Rotation',
+    },
+    {
+      icon: ShieldCheck,
+      label: 'Role-Based Access',
+    },
+    {
+      icon: ScrollText,
+      label: 'Audit Trail',
+    },
+  ] as const;
+
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-forest px-4 py-12">
+    <div className="relative flex min-h-screen flex-col justify-center overflow-x-hidden bg-forest px-4 py-6 sm:px-6 lg:h-screen lg:overflow-hidden lg:px-8 lg:py-0">
       {/* Subtle decorative warm gold glow on deep forest backdrop */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-36 left-1/2 h-[28rem] w-[28rem] -translate-x-1/2 rounded-full bg-[#C88A55]/15 blur-3xl"
+        className="pointer-events-none absolute -top-36 left-1/4 h-[28rem] w-[28rem] -translate-x-1/2 rounded-full bg-[#C88A55]/14 blur-3xl"
       />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -bottom-32 right-0 h-80 w-80 rounded-full bg-[#C88A55]/10 blur-3xl"
       />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-12 left-1/2 hidden w-px -translate-x-1/2 bg-gradient-to-b from-transparent via-[#C88A55]/15 to-transparent lg:block"
+      />
 
-      <motion.div
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45 }}
-        className="relative z-10 w-full max-w-md"
-      >
-        <div className="mb-8 flex justify-center">
+      <div className="relative z-10 mx-auto w-full max-w-6xl lg:grid lg:grid-cols-2 lg:items-center lg:gap-12">
+        {/* Compact Mobile / Tablet Top Brand Header (< lg) */}
+        <div className="mb-5 flex justify-center lg:hidden">
           <Link to="/" aria-label="Return to Jungle Life website">
-            <BrandLogo variant="light" layout="stacked" size="md" />
+            <BrandLogo variant="light" layout="stacked" size="sm" />
           </Link>
         </div>
 
-        <div className="rounded-3xl border border-[#C88A55]/25 bg-cream p-8 shadow-2xl">
+        {/* Left Column — Desktop Brand Showcase (lg+) */}
+        <motion.aside
+          initial={{ opacity: 0, x: -16 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.45 }}
+          className="hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:px-6 lg:text-center"
+        >
+          <Link
+            to="/"
+            aria-label="Return to Jungle Life website"
+            className="group transition-opacity hover:opacity-95"
+          >
+            <BrandLogo variant="light" layout="stacked" size="lg" />
+          </Link>
+
+          <div
+            aria-hidden="true"
+            className="my-7 h-px w-28 bg-gradient-to-r from-transparent via-[#C88A55]/60 to-transparent"
+          />
+
+          <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#C88A55]">
+            Operations Portal
+          </p>
+          <p className="mt-2.5 max-w-md font-serif text-lg leading-relaxed text-[#F5F2EB]/90">
+            Sigiriya Eco-Luxury Cabanas &bull; Operations &amp; Reservations
+            Console
+          </p>
+          <p className="mt-2 max-w-sm text-xs leading-relaxed text-[#F5F2EB]/60">
+            Private property management suite for sanctuary bookings, curated
+            experiences, and team security.
+          </p>
+
+          {/* Quiet Security Highlights */}
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-2.5">
+            {securityHighlights.map(({ icon: Icon, label }) => (
+              <span
+                key={label}
+                className="inline-flex items-center gap-2 rounded-full border border-[#F5F2EB]/12 bg-white/[0.04] px-3.5 py-1.5 text-[11px] font-medium tracking-wide text-[#F5F2EB]/80 backdrop-blur-sm"
+              >
+                <Icon className="h-3.5 w-3.5 text-[#C88A55]" />
+                {label}
+              </span>
+            ))}
+          </div>
+        </motion.aside>
+
+        {/* Right Column — Admin Sign In Card */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45 }}
+          className="mx-auto w-full max-w-md"
+        >
+          <div className="rounded-3xl border border-[#C88A55]/25 bg-cream p-6 shadow-2xl sm:p-7 lg:max-h-[calc(100vh-2.5rem)] lg:overflow-y-auto">
           {firstLoginAccount ? (
             /* ==================== FIRST-TIME SIGN-IN: SET NEW PASSWORD ==================== */
             <div>
               <div className="text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-forest text-gold-light shadow-luxury-sm">
+                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-forest text-gold-light shadow-luxury-sm">
                   <KeyRound className="h-5 w-5" />
                 </div>
-                <span className="eyebrow-label mt-4">
+                <span className="eyebrow-label mt-3">
                   Mandatory Security Setup
                 </span>
-                <h1 className="mt-1.5 font-serif text-3xl font-medium text-forest">
+                <h1 className="mt-1 font-serif text-2xl font-medium text-forest sm:text-[1.75rem]">
                   First-Time Sign-In: Set Your New Password
                 </h1>
-                <p className="mt-2 text-xs leading-relaxed text-charcoal-muted">
+                <p className="mt-1.5 text-xs leading-relaxed text-charcoal-muted">
                   Welcome{' '}
                   <strong className="text-forest">
                     {firstLoginAccount.fullName || firstLoginAccount.username}
@@ -443,13 +514,13 @@ export function AdminLoginPage() {
 
               <form
                 onSubmit={handleFirstLoginPasswordSubmit}
-                className="mt-6 space-y-4"
+                className="mt-5 space-y-3.5"
               >
                 <label className="block">
                   <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
                     New Strong Password
                   </span>
-                  <div className="relative mt-1.5">
+                  <div className="relative mt-1">
                     <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-muted" />
                     <input
                       type={showFirstLoginPassword ? 'text' : 'password'}
@@ -473,7 +544,7 @@ export function AdminLoginPage() {
                           ? 'Hide password'
                           : 'Show password'
                       }
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted hover:text-forest"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted transition-colors hover:text-forest focus:outline-none focus-visible:text-forest"
                     >
                       {showFirstLoginPassword ? (
                         <EyeOff className="h-4 w-4" />
@@ -506,7 +577,7 @@ export function AdminLoginPage() {
                   <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
                     Confirm New Password
                   </span>
-                  <div className="relative mt-1.5">
+                  <div className="relative mt-1">
                     <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-muted" />
                     <input
                       type={
@@ -544,7 +615,7 @@ export function AdminLoginPage() {
                 </label>
 
                 {firstLoginError && (
-                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-700">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>{firstLoginError}</span>
                   </div>
@@ -553,7 +624,7 @@ export function AdminLoginPage() {
                 <button
                   type="submit"
                   disabled={firstLoginSubmitting}
-                  className="btn-primary mt-2 w-full py-3 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="btn-primary mt-1 w-full py-2.5 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {firstLoginSubmitting && (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -564,7 +635,7 @@ export function AdminLoginPage() {
                 </button>
               </form>
 
-              <div className="mt-5 border-t border-forest/10 pt-4 text-center">
+              <div className="mt-4 border-t border-forest/10 pt-3.5 text-center">
                 <button
                   type="button"
                   onClick={() => {
@@ -582,148 +653,151 @@ export function AdminLoginPage() {
           ) : (
             <>
               <div className="text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-forest text-gold-light shadow-luxury-sm">
+                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-forest text-gold-light shadow-luxury-sm">
                   <Lock className="h-5 w-5" />
                 </div>
-                <span className="eyebrow-label mt-4">
+                <span className="eyebrow-label mt-3">
                   Jungle Life &bull; Sigiriya Console
                 </span>
-                <h1 className="mt-1.5 font-serif text-3xl font-medium text-forest">
+                <h1 className="mt-1 font-serif text-2xl font-medium text-forest sm:text-[1.75rem]">
                   Admin Sign In
                 </h1>
-                <p className="mt-1.5 text-xs text-charcoal-muted">
-                  Protected by HttpOnly cookie rotation &amp; brute-force
-                  lockout.
-                </p>
               </div>
 
-          {loginSuccessNote && (
-            <div className="mt-5 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{loginSuccessNote}</span>
-            </div>
-          )}
+              {loginSuccessNote && (
+                <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-800">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{loginSuccessNote}</span>
+                </div>
+              )}
 
-          {isLocked && (
-            <div className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
-              <div className="flex items-start gap-2.5">
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                <div className="flex-1">
-                  <p className="font-semibold">Account Temporarily Locked</p>
-                  <p className="mt-0.5 leading-relaxed text-amber-800">
-                    Too many failed attempts. Please wait before trying again or
-                    use password recovery.
-                  </p>
-                  <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 font-mono text-[11px] font-bold text-amber-900">
-                    <Clock className="h-3 w-3" />
-                    Unlocks in {formatCountdown(lockSecondsRemaining)}
+              {isLocked && (
+                <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                  <div className="flex items-start gap-2.5">
+                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                    <div className="flex-1">
+                      <p className="font-semibold">
+                        Account Temporarily Locked
+                      </p>
+                      <p className="mt-0.5 leading-relaxed text-amber-800">
+                        Too many failed attempts. Please wait before trying
+                        again or use password recovery.
+                      </p>
+                      <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 font-mono text-[11px] font-bold text-amber-900">
+                        <Clock className="h-3 w-3" />
+                        Unlocks in {formatCountdown(lockSecondsRemaining)}
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
-          )}
+              )}
 
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-            <label className="block">
-              <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
-                Username or Email
-              </span>
-              <div className="relative mt-1.5">
-                <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-muted" />
-                <input
-                  type="text"
-                  autoComplete="username"
-                  required
-                  disabled={isLocked}
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="admin"
-                  className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-10 pr-3.5 text-sm text-forest focus:border-terracotta focus:outline-none disabled:opacity-60"
-                />
-              </div>
-            </label>
+              <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
+                <label className="block">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
+                    Username or Email
+                  </span>
+                  <div className="relative mt-1">
+                    <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-muted" />
+                    <input
+                      type="text"
+                      autoComplete="username"
+                      required
+                      disabled={isLocked}
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="admin"
+                      className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-10 pr-3.5 text-sm text-forest focus:border-terracotta focus:outline-none disabled:opacity-60"
+                    />
+                  </div>
+                </label>
 
-            <label className="block">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
-                  Password
-                </span>
-                <button
-                  type="button"
-                  onClick={openForgotModal}
-                  className="text-[11px] font-semibold text-terracotta-700 transition-colors hover:text-forest hover:underline"
-                >
-                  Forgot Password?
-                </button>
-              </div>
-              <div className="relative mt-1.5">
-                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-muted" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  required
-                  disabled={isLocked}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter password"
-                  className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-10 pr-10 text-sm text-forest focus:border-terracotta focus:outline-none disabled:opacity-60"
+                <label className="block">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
+                      Password
+                    </span>
+                    <button
+                      type="button"
+                      onClick={openForgotModal}
+                      className="text-[11px] font-semibold text-terracotta-700 transition-colors hover:text-forest hover:underline"
+                    >
+                      Forgot Password?
+                    </button>
+                  </div>
+                  <div className="relative mt-1">
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-muted" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      required
+                      disabled={isLocked}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter password"
+                      className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-10 pr-10 text-sm text-forest focus:border-terracotta focus:outline-none disabled:opacity-60"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={
+                        showPassword ? 'Hide password' : 'Show password'
+                      }
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted transition-colors hover:text-forest focus:outline-none focus-visible:text-forest"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                </label>
+
+                {/* Offline Human Verification Widget */}
+                <HumanVerificationWidget
+                  refreshKey={loginChallengeKey}
+                  disabled={isSubmitting || isLocked}
+                  onChange={handleLoginVerificationChange}
                 />
+
+                {error && !isLocked && (
+                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-700">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
                 <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted transition-colors hover:text-forest focus:outline-none focus-visible:text-forest"
+                  type="submit"
+                  disabled={isSubmitting || isLocked || !verification.isReady}
+                  className="btn-primary mt-1 w-full py-2.5 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
+                  {isSubmitting && (
+                    <Loader2 className="h-4 w-4 animate-spin" />
                   )}
+                  {isLocked
+                    ? `Locked (${formatCountdown(lockSecondsRemaining)})`
+                    : isSubmitting
+                      ? 'Signing In...'
+                      : 'Sign In to Dashboard'}
                 </button>
+              </form>
+
+              <div className="mt-4 border-t border-forest/10 pt-3.5 text-center">
+                <Link
+                  to="/"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-forest/75 transition-colors hover:text-terracotta-700"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Back to Public Website
+                </Link>
               </div>
-            </label>
-
-            {/* Offline Human Verification Widget */}
-            <HumanVerificationWidget
-              refreshKey={loginChallengeKey}
-              disabled={isSubmitting || isLocked}
-              onChange={handleLoginVerificationChange}
-            />
-
-            {error && !isLocked && (
-              <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={isSubmitting || isLocked || !verification.isReady}
-              className="btn-primary mt-2 w-full py-3 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              {isLocked
-                ? `Locked (${formatCountdown(lockSecondsRemaining)})`
-                : isSubmitting
-                  ? 'Signing In...'
-                  : 'Sign In to Dashboard'}
-            </button>
-          </form>
-
-          <div className="mt-6 border-t border-forest/10 pt-5 text-center">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-forest/75 transition-colors hover:text-terracotta-700"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Public Website
-            </Link>
-          </div>
             </>
           )}
-        </div>
-      </motion.div>
+          </div>
+        </motion.div>
+      </div>
 
       {/* 2-Step Forgot Password Recovery Modal */}
       <AnimatePresence>

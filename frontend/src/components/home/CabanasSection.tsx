@@ -25,36 +25,12 @@ import {
   buildWhatsAppUrl,
   calculateNights,
   getAmenityIcon,
-  normalizeAmenityLabel,
-  normalizeCabanaDescription,
-  sanitizeTropicalCabanaImage,
 } from '@/utils/resortHelpers';
 import type { AvailabilitySearch } from './HeroSection';
 import type { Cabana } from '@/types';
 
-const CONCISE_UPCOMING_COPY: Record<
-  string,
-  { legacyPrefix: string; concise: string }
-> = {
-  'tusker-trail-cabana': {
-    legacyPrefix: 'Designed for couples seeking pure seclusion',
-    concise:
-      'Tucked quietly among native kumbuk and ebony trees, this ground-level eco-cabana pairs warm timber interiors with an open-air garden veranda and zero-plastic luxury.',
-  },
-  'banyan-shade-cabana': {
-    legacyPrefix: 'Our largest sanctuary, Pidurangala Horizon Villa blends',
-    concise:
-      'Our largest ground-level sanctuary blends tropical Sri Lankan architecture with serene forest seclusion—crafted for unhurried mornings, birdsong, and peaceful woodland evenings.',
-  },
-};
-
 const getCleanUpcomingDescription = (cabana: Cabana): string => {
-  const mapped = CONCISE_UPCOMING_COPY[cabana.slug];
-  if (mapped && cabana.description.startsWith(mapped.legacyPrefix)) {
-    return mapped.concise;
-  }
-
-  const trimmed = normalizeCabanaDescription(cabana.description).trim();
+  const trimmed = cabana.description.trim();
   if (trimmed.length <= 240) {
     return trimmed;
   }
@@ -275,7 +251,7 @@ export function CabanasSection({
                       {/* Left: Interactive Photo Carousel */}
                       <div className="relative lg:col-span-6">
                         <CabanaImageCarousel
-                          images={cabana.images.map(sanitizeTropicalCabanaImage)}
+                          images={cabana.images}
                           alt={cabana.name}
                           heightClass="h-72 sm:h-96 lg:h-full lg:min-h-[440px]"
                           onImageClick={() => onViewDetails(cabana)}
@@ -332,7 +308,7 @@ export function CabanasSection({
                           </div>
 
                           <p className="mt-3.5 line-clamp-3 text-sm leading-relaxed text-charcoal-muted">
-                            {normalizeCabanaDescription(cabana.description)}
+                            {cabana.description}
                           </p>
 
                           {/* Capacity hint if guest selected more than maxGuests */}
@@ -352,16 +328,14 @@ export function CabanasSection({
                               </p>
                               <div className="mt-2.5 flex flex-wrap gap-1.5">
                                 {cabana.amenities.slice(0, 6).map((amenity) => {
-                                  const displayAmenity =
-                                    normalizeAmenityLabel(amenity);
-                                  const Icon = getAmenityIcon(displayAmenity);
+                                  const Icon = getAmenityIcon(amenity);
                                   return (
                                     <span
                                       key={amenity}
                                       className="inline-flex items-center gap-1.5 rounded-full border border-forest/10 bg-cream px-2.5 py-1 text-xs font-medium text-forest"
                                     >
                                       <Icon className="h-3.5 w-3.5 text-terracotta" />
-                                      {displayAmenity}
+                                      {amenity}
                                     </span>
                                   );
                                 })}
@@ -469,10 +443,7 @@ export function CabanasSection({
 
                   <div className="grid gap-7 md:grid-cols-2">
                     {upcomingCabanas.map((cabana, idx) => {
-                      const rawCover = cabana.images[0] || '';
-                      const coverImage = rawCover
-                        ? sanitizeTropicalCabanaImage(rawCover)
-                        : 'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
+                      const coverImage = cabana.images[0] || '';
                       const whatsappHref = buildWhatsAppUrl(
                         settings.whatsappNumber,
                         `Ayubowan! I would love to be notified when "${cabana.name}" opens for bookings at Jungle Life in Sigiriya.`

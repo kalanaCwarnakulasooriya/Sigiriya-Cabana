@@ -23,9 +23,6 @@ const QUICK_LINKS = [
   { label: 'Contact & Location', sectionId: 'contact' },
 ];
 
-const PROPERTY_GOOGLE_MAPS_URL =
-  "https://www.google.com/maps/place/7%C2%B056'12.6%22N+80%C2%B043'29.9%22E/@7.9368356,80.7223974,17z";
-
 export function Footer() {
   const { settings } = useSettings();
   const { usdToLkrRate } = useCurrency();
@@ -78,12 +75,10 @@ export function Footer() {
   const primaryWhatsappUrl = conciergeLines[0]?.href || '';
   const instagramUrl = settings.instagramUrl?.trim() || '';
   const facebookUrl = settings.facebookUrl?.trim() || '';
-  const propertyAddress =
-    settings.propertyAddress?.trim() ||
-    'Sigiriya Sanctuary Road, Kimbissa, Sigiriya 21120, Sri Lanka';
-  const mapPinUrl = settings.mapPinUrl?.trim() || PROPERTY_GOOGLE_MAPS_URL;
-  const checkInTime = settings.checkInTime?.trim() || '2:00 PM';
-  const checkOutTime = settings.checkOutTime?.trim() || '11:00 AM';
+  const propertyAddress = settings.propertyAddress?.trim() || '';
+  const mapPinUrl = settings.mapPinUrl?.trim() || '';
+  const checkInTime = settings.checkInTime?.trim() || '';
+  const checkOutTime = settings.checkOutTime?.trim() || '';
 
   const socialLinks = [
     ...(instagramUrl

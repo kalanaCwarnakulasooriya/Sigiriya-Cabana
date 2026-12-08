@@ -269,8 +269,7 @@ export function AdminExperiencesPage() {
         bestTime: attractionForm.bestTime.trim(),
         description: attractionForm.description.trim(),
         mapUrl: attractionForm.mapUrl.trim(),
-        imageUrl:
-          attractionForm.imageUrl.trim() || '/images/sigiriya-lion-rock.jpg',
+        imageUrl: attractionForm.imageUrl.trim(),
         icon: attractionForm.icon,
         isActive: attractionForm.isActive,
       };
@@ -790,7 +789,7 @@ export function AdminExperiencesPage() {
                           imageUrl: e.target.value,
                         }))
                       }
-                      placeholder="/images/sigiriya-lion-rock.jpg or /uploads/..."
+                      placeholder="https://res.cloudinary.com/..."
                       className="flex-1 rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
                     />
                     <input
@@ -943,7 +942,7 @@ export function AdminExperiencesPage() {
                   >
                     <div className="relative h-44 bg-forest-900">
                       <SmartImage
-                        src={item.imageUrl || '/images/sigiriya-lion-rock.jpg'}
+                        src={item.imageUrl || ''}
                         alt={item.title}
                         className="h-full w-full object-cover"
                       />

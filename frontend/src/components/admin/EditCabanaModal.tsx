@@ -23,11 +23,6 @@ import {
   type LuxurySelectOption,
 } from '@/components/LuxurySelect';
 import { SmartImage } from '@/components/common/SmartImage';
-import {
-  normalizeAmenityLabel,
-  normalizeCabanaDescription,
-  sanitizeTropicalCabanaImage,
-} from '@/utils/resortHelpers';
 import type { Cabana, CabanaStatus } from '@/types';
 
 interface EditCabanaModalProps {
@@ -96,13 +91,13 @@ export function EditCabanaModal({
     if (cabana) {
       setName(cabana.name);
       setTagline(cabana.tagline);
-      setDescription(normalizeCabanaDescription(cabana.description));
+      setDescription(cabana.description);
       setPriceUSD(String(cabana.priceUSD));
       setPriceLKR(String(Math.round(cabana.priceUSD * rate)));
       setMaxGuests(cabana.maxGuests);
       setStatus(cabana.status);
-      setAmenities((cabana.amenities || []).map(normalizeAmenityLabel));
-      setImages((cabana.images || []).map(sanitizeTropicalCabanaImage));
+      setAmenities(cabana.amenities || []);
+      setImages(cabana.images || []);
     } else {
       setName('');
       setTagline('');

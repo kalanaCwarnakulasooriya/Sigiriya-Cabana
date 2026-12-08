@@ -1,13 +1,9 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import {
-  DEFAULT_GALLERY_ITEMS,
-  DEFAULT_SETTINGS,
   GALLERY_CATEGORIES,
   GalleryCategory,
   GalleryItem,
-  LEGACY_GALLERY_TITLE_MAP,
-  Settings,
 } from '../models';
 import { deleteStoredImage } from '../services/cloudinaryService';
 import { AppError } from '../utils/AppError';
@@ -20,28 +16,8 @@ const isValidCategory = (value: unknown): value is GalleryCategory => {
   );
 };
 
-const ensureDefaultGallerySeeded = async (): Promise<void> => {
-  const existingCount = await GalleryItem.countDocuments();
-  if (existingCount > 0) {
-    return;
-  }
-
-  let settings = await Settings.findOne();
-  if (!settings) {
-    settings = await Settings.create(DEFAULT_SETTINGS);
-  }
-
-  if (!settings.hasSeededGallery) {
-    await GalleryItem.insertMany(DEFAULT_GALLERY_ITEMS);
-    settings.hasSeededGallery = true;
-    await settings.save();
-  }
-};
-
 export const getGalleryItems = asyncHandler(
   async (req: Request, res: Response) => {
-    await ensureDefaultGallerySeeded();
-
     const filter: Record<string, unknown> = {};
     if (req.query.visibleOnly === 'true') {
       filter.isVisible = true;
@@ -54,15 +30,6 @@ export const getGalleryItems = asyncHandler(
       sortOrder: 1,
       createdAt: 1,
     });
-
-    // Upgrade untouched legacy default gallery captions to accurate Jungle Life wording
-    for (const item of items) {
-      const upgradedTitle = LEGACY_GALLERY_TITLE_MAP[item.title];
-      if (upgradedTitle && upgradedTitle !== item.title) {
-        item.title = upgradedTitle;
-        await item.save();
-      }
-    }
 
     res.status(200).json({
       success: true,
@@ -100,8 +67,6 @@ export const createGalleryItem = asyncHandler(
         ? Number(sortOrder)
         : totalExisting,
     });
-
-    await Settings.updateOne({}, { $set: { hasSeededGallery: true } });
 
     res.status(201).json({
       success: true,

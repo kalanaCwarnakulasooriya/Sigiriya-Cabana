@@ -145,7 +145,7 @@ export function Home() {
 
       <ExperiencesSection />
 
-      <GallerySection cabanas={cabanas} />
+      <GallerySection />
 
       <ContactSection />
 

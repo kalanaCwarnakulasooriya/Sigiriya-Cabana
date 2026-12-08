@@ -21,9 +21,6 @@ import {
   buildWhatsAppUrl,
   calculateNights,
   getAmenityIcon,
-  normalizeAmenityLabel,
-  normalizeCabanaDescription,
-  sanitizeTropicalCabanaImage,
 } from '@/utils/resortHelpers';
 import type { AvailabilitySearch } from './HeroSection';
 import type { Cabana } from '@/types';
@@ -39,12 +36,6 @@ interface QuickSpecItem {
   icon: LucideIcon;
   label: string;
 }
-
-const FALLBACK_JUNGLE_IMAGE =
-  'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
-
-const sanitizeCabanaImage = (img: string): string =>
-  sanitizeTropicalCabanaImage(img);
 
 const getQuickSpecs = (cabana: Cabana): QuickSpecItem[] => {
   const guestSpec: QuickSpecItem = {
@@ -106,9 +97,9 @@ export function CabanaDetailModal({
 
   const images = useMemo(() => {
     if (!cabana || cabana.images.length === 0) {
-      return [FALLBACK_JUNGLE_IMAGE];
+      return [];
     }
-    return cabana.images.map(sanitizeCabanaImage);
+    return cabana.images.filter((img) => Boolean(img && img.trim()));
   }, [cabana]);
 
   useEffect(() => {
@@ -198,7 +189,7 @@ export function CabanaDetailModal({
                     className="h-full w-full overflow-hidden"
                   >
                     <SmartImage
-                      src={images[photoIndex]}
+                      src={images[photoIndex] || ''}
                       alt={`${cabana.name} — view ${photoIndex + 1}`}
                       className="h-full w-full object-cover"
                     />
@@ -391,7 +382,7 @@ export function CabanaDetailModal({
                 </div>
 
                 <p className="mt-4 text-sm leading-relaxed text-charcoal-muted sm:text-[15px]">
-                  {normalizeCabanaDescription(cabana.description)}
+                  {cabana.description}
                 </p>
 
                 {/* Compact Amenities Grid */}
@@ -402,17 +393,14 @@ export function CabanaDetailModal({
                     </h3>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2 md:grid-cols-3">
                       {cabana.amenities.map((amenity) => {
-                        const displayAmenity = normalizeAmenityLabel(amenity);
-                        const Icon = getAmenityIcon(displayAmenity);
+                        const Icon = getAmenityIcon(amenity);
                         return (
                           <div
                             key={amenity}
                             className="flex items-center gap-2 rounded-xl border border-forest/10 bg-white px-3.5 py-2.5 text-xs font-medium text-forest"
                           >
                             <Icon className="h-3.5 w-3.5 shrink-0 text-terracotta" />
-                            <span className="leading-snug">
-                              {displayAmenity}
-                            </span>
+                            <span className="leading-snug">{amenity}</span>
                           </div>
                         );
                       })}

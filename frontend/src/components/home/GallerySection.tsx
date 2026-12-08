@@ -9,8 +9,7 @@ import {
 } from 'lucide-react';
 import { fetchGalleryItems } from '@/api/endpoints';
 import { SmartImage } from '@/components/common/SmartImage';
-import { sanitizeTropicalCabanaImage } from '@/utils/resortHelpers';
-import type { Cabana, GalleryCategory, GalleryItem } from '@/types';
+import type { GalleryCategory, GalleryItem } from '@/types';
 
 type GalleryFilterCategory = 'All' | GalleryCategory;
 
@@ -29,91 +28,15 @@ const CATEGORIES: GalleryFilterCategory[] = [
   'Tea & Rituals',
 ];
 
-const CURATED_CABANA_FALLBACKS: GalleryPhoto[] = [
-  {
-    id: 'curated-cabana-1',
-    src: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80',
-    title: 'Kumbuk Forest Cabana — Reclaimed Teak Bedroom',
-    category: 'Cabana',
-  },
-  {
-    id: 'curated-cabana-2',
-    src: 'https://images.unsplash.com/photo-1675657144236-37e527572cae?auto=format&fit=crop&w=1400&q=80',
-    title: 'Kumbuk Forest Cabana — Private Forest Plunge Pool',
-    category: 'Cabana',
-  },
-  {
-    id: 'curated-cabana-3',
-    src: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1400&q=80',
-    title: 'Jungle Life Sanctuary — Evening Woodland Pavilion',
-    category: 'Cabana',
-  },
-];
-
-const CURATED_NATURE_PHOTOS: GalleryPhoto[] = [
-  {
-    id: 'curated-nature-1',
-    src: '/images/sigiriya-lion-rock.jpg',
-    title: 'Nearby Sigiriya Lion Rock (7 min drive)',
-    category: 'Nature & Views',
-  },
-  {
-    id: 'curated-nature-2',
-    src: '/images/kandalama-reservoir.jpg',
-    title: 'Nearby Kandalama Lake & Forest Trails',
-    category: 'Nature & Views',
-  },
-  {
-    id: 'curated-nature-3',
-    src: 'https://images.unsplash.com/photo-1564760055775-d63b17a55c44?auto=format&fit=crop&w=1400&q=80',
-    title: 'Wild Elephants of Nearby Minneriya Reserve',
-    category: 'Nature & Views',
-  },
-];
-
-const CURATED_TEA_RITUAL_PHOTOS: GalleryPhoto[] = [
-  {
-    id: 'curated-tea-1',
-    src: '/images/ceylon-bed-tea-veranda.jpg',
-    title: 'Morning Ceylon Bed Tea at Jungle Life Sanctuary',
-    category: 'Tea & Rituals',
-  },
-  {
-    id: 'curated-tea-2',
-    src: '/images/welcome-herbal-refreshments.jpg',
-    title: 'Jungle Life Sanctuary — Welcome Herbal Refreshments',
-    category: 'Tea & Rituals',
-  },
-  {
-    id: 'curated-tea-3',
-    src: 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=1400&q=80',
-    title: 'Single-Estate Ceylon Tea Ritual at Jungle Life',
-    category: 'Tea & Rituals',
-  },
-];
-
-const sanitizeGalleryCabanaImage = (img: string): string => {
-  if (img.includes('photo-1602002418082-a4443e081dd1')) {
-    return 'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
-  }
-  if (img.includes('photo-1596394516093-501ba68a0ba6')) {
-    return '/images/kandalama-treehouse-interior.jpg';
-  }
-  return img;
-};
-
 // Indices in the 9-item balanced bento grid that span 2 rows (9 items + 3 tall spans = 12 cells = 4x3 full rows, zero orphans)
 const TALL_BENTO_INDICES = new Set([0, 4, 6]);
 
-interface GallerySectionProps {
-  cabanas: Cabana[];
-}
-
-export function GallerySection({ cabanas }: GallerySectionProps) {
+export function GallerySection() {
   const [activeCategory, setActiveCategory] =
     useState<GalleryFilterCategory>('All');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-  const [remoteItems, setRemoteItems] = useState<GalleryItem[] | null>(null);
+  const [remoteItems, setRemoteItems] = useState<GalleryItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -124,7 +47,14 @@ export function GallerySection({ cabanas }: GallerySectionProps) {
         }
       })
       .catch(() => {
-        // Fallback to curated local gallery when offline
+        if (!cancelled) {
+          setRemoteItems([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
       });
 
     return () => {
@@ -132,64 +62,18 @@ export function GallerySection({ cabanas }: GallerySectionProps) {
     };
   }, []);
 
-  // Use Admin-managed Gallery items when loaded; otherwise gracefully fall back to curated defaults
   const allPhotos = useMemo<GalleryPhoto[]>(() => {
-    if (remoteItems !== null) {
-      return remoteItems.map((item, idx) => ({
-        id: item._id,
-        src: sanitizeTropicalCabanaImage(item.imageUrl),
-        title: item.title,
-        category: item.category,
-        aspectClass:
-          remoteItems.length === 9 && TALL_BENTO_INDICES.has(idx)
-            ? 'sm:row-span-2'
-            : undefined,
-      }));
-    }
-
-    const seen = new Set<string>();
-    const cabanaPhotos: GalleryPhoto[] = [];
-
-    for (const cabana of cabanas) {
-      for (let idx = 0; idx < cabana.images.length; idx++) {
-        if (cabanaPhotos.length >= 3) break;
-        const raw = cabana.images[idx];
-        const src = raw ? sanitizeGalleryCabanaImage(raw) : '';
-        if (src && !seen.has(src)) {
-          seen.add(src);
-          cabanaPhotos.push({
-            id: `cabana-${cabana._id}-${idx}`,
-            src,
-            title: `${cabana.name} — View ${idx + 1}`,
-            category: 'Cabana',
-          });
-        }
-      }
-      if (cabanaPhotos.length >= 3) break;
-    }
-
-    for (const fallback of CURATED_CABANA_FALLBACKS) {
-      if (cabanaPhotos.length >= 3) break;
-      if (!seen.has(fallback.src)) {
-        seen.add(fallback.src);
-        cabanaPhotos.push(fallback);
-      }
-    }
-
-    // Interleave 3x3 so the All view blends architecture, wildlife/views, and tea rituals rhythmically
-    const interleaved: GalleryPhoto[] = [];
-    for (let i = 0; i < 3; i++) {
-      if (cabanaPhotos[i]) interleaved.push(cabanaPhotos[i]);
-      if (CURATED_NATURE_PHOTOS[i]) interleaved.push(CURATED_NATURE_PHOTOS[i]);
-      if (CURATED_TEA_RITUAL_PHOTOS[i])
-        interleaved.push(CURATED_TEA_RITUAL_PHOTOS[i]);
-    }
-
-    return interleaved.map((photo, idx) => ({
-      ...photo,
-      aspectClass: TALL_BENTO_INDICES.has(idx) ? 'sm:row-span-2' : undefined,
+    return remoteItems.map((item, idx) => ({
+      id: item._id,
+      src: item.imageUrl,
+      title: item.title,
+      category: item.category,
+      aspectClass:
+        remoteItems.length === 9 && TALL_BENTO_INDICES.has(idx)
+          ? 'sm:row-span-2'
+          : undefined,
     }));
-  }, [cabanas, remoteItems]);
+  }, [remoteItems]);
 
   const filteredPhotos = useMemo(() => {
     if (activeCategory === 'All') return allPhotos;
@@ -223,6 +107,10 @@ export function GallerySection({ cabanas }: GallerySectionProps) {
       window.removeEventListener('keydown', handleKey);
     };
   }, [lightboxIndex, filteredPhotos.length]);
+
+  if (!isLoading && allPhotos.length === 0) {
+    return null;
+  }
 
   const activePhoto =
     lightboxIndex !== null ? filteredPhotos[lightboxIndex] ?? null : null;
@@ -283,51 +171,66 @@ export function GallerySection({ cabanas }: GallerySectionProps) {
           })}
         </div>
 
-        {/* Balanced Masonry Bento Grid (Zero Orphan Rows) */}
-        <motion.div
-          layout
-          className="mt-12 grid auto-rows-[220px] grid-flow-dense grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
-        >
-          <AnimatePresence mode="popLayout">
-            {filteredPhotos.map((photo, index) => (
-              <motion.button
-                key={photo.id}
-                layout
-                type="button"
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.35 }}
-                onClick={() => setLightboxIndex(index)}
-                className={`group relative overflow-hidden rounded-2xl bg-forest-900 text-left shadow-luxury-sm focus:outline-none focus:ring-2 focus:ring-terracotta ${
-                  activeCategory === 'All' && photo.aspectClass
-                    ? photo.aspectClass
-                    : ''
-                }`}
-              >
-                <SmartImage
-                  src={photo.src}
-                  alt={photo.title}
-                  className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-forest-950/80 via-forest-950/15 to-transparent opacity-80 transition-opacity duration-300 group-hover:opacity-95" />
-
-                <div className="absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-forest-950/50 text-cream opacity-0 backdrop-blur-md transition-all duration-300 group-hover:opacity-100">
-                  <Expand className="h-4 w-4" />
-                </div>
-
-                <div className="absolute inset-x-4 bottom-4">
-                  <span className="inline-block rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-gold-light backdrop-blur-sm">
-                    {photo.category}
-                  </span>
-                  <p className="mt-1.5 font-serif text-xl font-medium text-cream">
-                    {photo.title}
-                  </p>
-                </div>
-              </motion.button>
+        {/* Balanced Masonry Bento Grid */}
+        {isLoading ? (
+          <div className="mt-12 grid auto-rows-[220px] grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="animate-pulse rounded-2xl bg-forest/10"
+              />
             ))}
-          </AnimatePresence>
-        </motion.div>
+          </div>
+        ) : filteredPhotos.length === 0 ? (
+          <div className="mt-12 rounded-2xl border border-dashed border-forest/15 bg-cream/60 p-10 text-center text-sm text-charcoal-muted">
+            No gallery photos available in this category yet.
+          </div>
+        ) : (
+          <motion.div
+            layout
+            className="mt-12 grid auto-rows-[220px] grid-flow-dense grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          >
+            <AnimatePresence mode="popLayout">
+              {filteredPhotos.map((photo, index) => (
+                <motion.button
+                  key={photo.id}
+                  layout
+                  type="button"
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  transition={{ duration: 0.35 }}
+                  onClick={() => setLightboxIndex(index)}
+                  className={`group relative overflow-hidden rounded-2xl bg-forest-900 text-left shadow-luxury-sm focus:outline-none focus:ring-2 focus:ring-terracotta ${
+                    activeCategory === 'All' && photo.aspectClass
+                      ? photo.aspectClass
+                      : ''
+                  }`}
+                >
+                  <SmartImage
+                    src={photo.src}
+                    alt={photo.title}
+                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-forest-950/80 via-forest-950/15 to-transparent opacity-80 transition-opacity duration-300 group-hover:opacity-95" />
+
+                  <div className="absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-forest-950/50 text-cream opacity-0 backdrop-blur-md transition-all duration-300 group-hover:opacity-100">
+                    <Expand className="h-4 w-4" />
+                  </div>
+
+                  <div className="absolute inset-x-4 bottom-4">
+                    <span className="inline-block rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-gold-light backdrop-blur-sm">
+                      {photo.category}
+                    </span>
+                    <p className="mt-1.5 font-serif text-xl font-medium text-cream">
+                      {photo.title}
+                    </p>
+                  </div>
+                </motion.button>
+              ))}
+            </AnimatePresence>
+          </motion.div>
+        )}
       </div>
 
       {/* Full-Screen Lightbox Preview Modal */}

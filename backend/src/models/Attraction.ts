@@ -218,7 +218,7 @@ const attractionSchema = new Schema<IAttractionDocument>(
     imageUrl: {
       type: String,
       trim: true,
-      default: '/images/sigiriya-lion-rock.jpg',
+      default: '',
       maxlength: [600, 'Image URL cannot exceed 600 characters'],
     },
     icon: {

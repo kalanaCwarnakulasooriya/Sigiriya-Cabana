@@ -21,12 +21,6 @@ import {
 } from '@/components/LuxurySelect';
 import { buildWhatsAppUrl } from '@/utils/resortHelpers';
 
-const DEFAULT_MAP_COORDINATES = '7.9368356,80.7249723';
-const DEFAULT_MAP_DIRECTIONS_URL =
-  "https://www.google.com/maps/place/7%C2%B056'12.6%22N+80%C2%B043'29.9%22E/@7.9368356,80.7223974,17z";
-const DEFAULT_PROPERTY_ADDRESS =
-  'Sigiriya Sanctuary Road, Kimbissa, Sigiriya 21120, Sri Lanka';
-
 const INQUIRY_TOPIC_OPTIONS: readonly LuxurySelectOption<string>[] = [
   {
     value: 'Cabana Availability & Rates',
@@ -60,15 +54,14 @@ export function ContactSection() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const mapCoordinates =
-    settings.mapCoordinates?.trim() || DEFAULT_MAP_COORDINATES;
-  const mapEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
-    mapCoordinates
-  )}&z=16&output=embed`;
-  const mapDirectionsUrl =
-    settings.mapPinUrl?.trim() || DEFAULT_MAP_DIRECTIONS_URL;
-  const propertyAddress =
-    settings.propertyAddress?.trim() || DEFAULT_PROPERTY_ADDRESS;
+  const mapCoordinates = settings.mapCoordinates?.trim() || '';
+  const mapEmbedUrl = mapCoordinates
+    ? `https://maps.google.com/maps?q=${encodeURIComponent(
+        mapCoordinates
+      )}&z=16&output=embed`
+    : '';
+  const mapDirectionsUrl = settings.mapPinUrl?.trim() || '';
+  const propertyAddress = settings.propertyAddress?.trim() || '';
 
   const handleEmailSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -147,30 +140,42 @@ export function ContactSection() {
             {/* Google Map Centered on Jungle Life Sigiriya Exact Coordinates */}
             <div className="overflow-hidden rounded-3xl border border-forest/12 bg-white p-2 shadow-luxury-sm">
               <div className="relative h-80 overflow-hidden rounded-2xl bg-cream-deep sm:h-96">
-                <iframe
-                  title={`Jungle Life Sigiriya Location Map — ${mapCoordinates}`}
-                  src={mapEmbedUrl}
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                  className="h-full w-full border-0"
-                  allowFullScreen
-                />
+                {mapEmbedUrl ? (
+                  <iframe
+                    title={`Jungle Life Sigiriya Location Map — ${mapCoordinates}`}
+                    src={mapEmbedUrl}
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    className="h-full w-full border-0"
+                    allowFullScreen
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-xs text-charcoal-muted">
+                    Loading property location map...
+                  </div>
+                )}
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-charcoal-muted">
-                <span className="inline-flex items-center gap-1.5 font-medium text-forest">
-                  <Navigation className="h-3.5 w-3.5 shrink-0 text-terracotta" />
-                  <span>{mapCoordinates} &bull; Sigiriya, Sri Lanka</span>
-                </span>
-                <a
-                  href={mapDirectionsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex shrink-0 items-center gap-1 font-semibold text-terracotta-700 hover:text-forest"
-                >
-                  Open in Google Maps
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              </div>
+              {(mapCoordinates || mapDirectionsUrl) && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-charcoal-muted">
+                  {mapCoordinates && (
+                    <span className="inline-flex items-center gap-1.5 font-medium text-forest">
+                      <Navigation className="h-3.5 w-3.5 shrink-0 text-terracotta" />
+                      <span>{mapCoordinates} &bull; Sigiriya, Sri Lanka</span>
+                    </span>
+                  )}
+                  {mapDirectionsUrl && (
+                    <a
+                      href={mapDirectionsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex shrink-0 items-center gap-1 font-semibold text-terracotta-700 hover:text-forest"
+                    >
+                      Open in Google Maps
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Direct Contact Cards */}

@@ -221,9 +221,6 @@ const getPreviousIsoDate = (iso: string): string => {
   return formatInputDate(prev);
 };
 
-const FALLBACK_CABANA_PHOTO =
-  'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80';
-
 const EXPERIENCE_ICON_MAP: Record<ExperienceIconKey, LucideIcon> = {
   sparkles: Sparkles,
   car: Car,
@@ -235,12 +232,7 @@ const EXPERIENCE_ICON_MAP: Record<ExperienceIconKey, LucideIcon> = {
 };
 
 const getPrimaryCabanaImage = (cabana: Cabana): string => {
-  const first = cabana.images.find((img) => Boolean(img && img.trim()));
-  if (!first) return FALLBACK_CABANA_PHOTO;
-  if (first.includes('photo-1602002418082-a4443e081dd1')) {
-    return 'https://images.unsplash.com/photo-1728049006339-1cc328a28ab0?auto=format&fit=crop&w=1400&q=80';
-  }
-  return first;
+  return cabana.images.find((img) => Boolean(img && img.trim())) || '';
 };
 
 export function BookingModal() {

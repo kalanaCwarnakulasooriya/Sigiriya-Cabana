@@ -4,9 +4,6 @@ import {
   ATTRACTION_ICONS,
   Attraction,
   AttractionIconKey,
-  DEFAULT_ATTRACTIONS,
-  DEFAULT_SETTINGS,
-  Settings,
 } from '../models';
 import { deleteStoredImage } from '../services/cloudinaryService';
 import { AppError } from '../utils/AppError';
@@ -19,28 +16,8 @@ const isValidIcon = (value: unknown): value is AttractionIconKey => {
   );
 };
 
-const ensureDefaultAttractionsSeeded = async (): Promise<void> => {
-  const existingCount = await Attraction.countDocuments();
-  if (existingCount > 0) {
-    return;
-  }
-
-  let settings = await Settings.findOne();
-  if (!settings) {
-    settings = await Settings.create(DEFAULT_SETTINGS);
-  }
-
-  if (!settings.hasSeededAttractions) {
-    await Attraction.insertMany(DEFAULT_ATTRACTIONS);
-    settings.hasSeededAttractions = true;
-    await settings.save();
-  }
-};
-
 export const getAttractions = asyncHandler(
   async (req: Request, res: Response) => {
-    await ensureDefaultAttractionsSeeded();
-
     const filter: Record<string, unknown> = {};
     if (req.query.activeOnly === 'true') {
       filter.isActive = true;
@@ -100,18 +77,13 @@ export const createAttraction = asyncHandler(
       travelTime: typeof travelTime === 'string' ? travelTime.trim() : '',
       bestTime: typeof bestTime === 'string' ? bestTime.trim() : '',
       mapUrl: typeof mapUrl === 'string' ? mapUrl.trim() : '',
-      imageUrl:
-        typeof imageUrl === 'string' && imageUrl.trim()
-          ? imageUrl.trim()
-          : '/images/sigiriya-lion-rock.jpg',
+      imageUrl: typeof imageUrl === 'string' ? imageUrl.trim() : '',
       icon: resolvedIcon,
       isActive: typeof isActive === 'boolean' ? isActive : true,
       sortOrder: Number.isFinite(Number(sortOrder))
         ? Number(sortOrder)
         : totalExisting,
     });
-
-    await Settings.updateOne({}, { $set: { hasSeededAttractions: true } });
 
     res.status(201).json({
       success: true,

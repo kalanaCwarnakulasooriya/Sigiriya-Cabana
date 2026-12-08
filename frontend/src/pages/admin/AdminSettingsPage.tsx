@@ -22,7 +22,7 @@ import {
 } from '@/api/adminEndpoints';
 import { extractApiErrorMessage } from '@/api/client';
 import { useCurrency } from '@/context/CurrencyContext';
-import { FALLBACK_SETTINGS, useSettings } from '@/context/SettingsContext';
+import { useSettings } from '@/context/SettingsContext';
 import { SmartImage } from '@/components/common/SmartImage';
 
 const LIVE_RATE_ENDPOINT = 'https://open.er-api.com/v6/latest/USD';
@@ -48,20 +48,14 @@ export function AdminSettingsPage() {
   const [heroImage, setHeroImage] = useState(settings.heroImage);
 
   const [propertyAddress, setPropertyAddress] = useState(
-    settings.propertyAddress || FALLBACK_SETTINGS.propertyAddress || ''
+    settings.propertyAddress || ''
   );
   const [mapCoordinates, setMapCoordinates] = useState(
-    settings.mapCoordinates || FALLBACK_SETTINGS.mapCoordinates || ''
+    settings.mapCoordinates || ''
   );
-  const [mapPinUrl, setMapPinUrl] = useState(
-    settings.mapPinUrl || FALLBACK_SETTINGS.mapPinUrl || ''
-  );
-  const [checkInTime, setCheckInTime] = useState(
-    settings.checkInTime || FALLBACK_SETTINGS.checkInTime || '2:00 PM'
-  );
-  const [checkOutTime, setCheckOutTime] = useState(
-    settings.checkOutTime || FALLBACK_SETTINGS.checkOutTime || '11:00 AM'
-  );
+  const [mapPinUrl, setMapPinUrl] = useState(settings.mapPinUrl || '');
+  const [checkInTime, setCheckInTime] = useState(settings.checkInTime || '');
+  const [checkOutTime, setCheckOutTime] = useState(settings.checkOutTime || '');
   const [instagramUrl, setInstagramUrl] = useState(settings.instagramUrl || '');
   const [facebookUrl, setFacebookUrl] = useState(settings.facebookUrl || '');
 
@@ -86,19 +80,11 @@ export function AdminSettingsPage() {
     setHeroTitle(settings.heroTitle);
     setHeroSubtitle(settings.heroSubtitle);
     setHeroImage(settings.heroImage);
-    setPropertyAddress(
-      settings.propertyAddress || FALLBACK_SETTINGS.propertyAddress || ''
-    );
-    setMapCoordinates(
-      settings.mapCoordinates || FALLBACK_SETTINGS.mapCoordinates || ''
-    );
-    setMapPinUrl(settings.mapPinUrl || FALLBACK_SETTINGS.mapPinUrl || '');
-    setCheckInTime(
-      settings.checkInTime || FALLBACK_SETTINGS.checkInTime || '2:00 PM'
-    );
-    setCheckOutTime(
-      settings.checkOutTime || FALLBACK_SETTINGS.checkOutTime || '11:00 AM'
-    );
+    setPropertyAddress(settings.propertyAddress || '');
+    setMapCoordinates(settings.mapCoordinates || '');
+    setMapPinUrl(settings.mapPinUrl || '');
+    setCheckInTime(settings.checkInTime || '');
+    setCheckOutTime(settings.checkOutTime || '');
     setInstagramUrl(settings.instagramUrl || '');
     setFacebookUrl(settings.facebookUrl || '');
   }, [settings, activeLiveRate, isLiveRate]);

@@ -17,11 +17,6 @@ import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useCurrency } from '@/context/CurrencyContext';
 import { SmartImage } from '@/components/common/SmartImage';
 import { EditCabanaModal } from '@/components/admin/EditCabanaModal';
-import {
-  normalizeAmenityLabel,
-  normalizeCabanaDescription,
-  sanitizeTropicalCabanaImage,
-} from '@/utils/resortHelpers';
 import type { Cabana, CabanaStatus } from '@/types';
 
 const STATUSES: CabanaStatus[] = ['Available', 'Coming Soon', 'Maintenance'];
@@ -193,7 +188,7 @@ export function AdminCabanasPage() {
                   {/* Cover Thumbnail */}
                   <div className="relative h-56 bg-forest-900 lg:col-span-4 lg:h-auto">
                     <SmartImage
-                      src={sanitizeTropicalCabanaImage(cabana.images[0] || '')}
+                      src={cabana.images[0] || ''}
                       alt={cabana.name}
                       className="h-full w-full object-cover"
                     />
@@ -241,7 +236,7 @@ export function AdminCabanasPage() {
                       </div>
 
                       <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-charcoal-muted sm:text-sm">
-                        {normalizeCabanaDescription(cabana.description)}
+                        {cabana.description}
                       </p>
 
                       {cabana.amenities.length > 0 && (
@@ -251,7 +246,7 @@ export function AdminCabanasPage() {
                               key={item}
                               className="rounded-full bg-cream px-2.5 py-1 text-[11px] font-medium text-forest"
                             >
-                              {normalizeAmenityLabel(item)}
+                              {item}
                             </span>
                           ))}
                           {cabana.amenities.length > 5 && (

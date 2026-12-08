@@ -9,7 +9,7 @@ import {
   Trees,
   Users,
 } from 'lucide-react';
-import { DEFAULT_HERO_IMAGE, useSettings } from '@/context/SettingsContext';
+import { useSettings } from '@/context/SettingsContext';
 import { useCurrency } from '@/context/CurrencyContext';
 import { resolveMediaUrl } from '@/api/client';
 import { fetchUnavailableDates } from '@/api/endpoints';
@@ -36,9 +36,6 @@ interface HeroSectionProps {
   initialSearch: AvailabilitySearch;
   onCheckAvailability: (search: AvailabilitySearch) => void;
 }
-
-const FALLBACK_HERO = DEFAULT_HERO_IMAGE;
-const FALLBACK_NIGHTLY_USD = 240;
 
 const GUEST_OPTIONS: readonly LuxurySelectOption<number>[] = [
   { value: 1, label: '1 Guest' },
@@ -122,9 +119,7 @@ export function HeroSection({
     setBgFailed(false);
   }, [settings.heroImage]);
 
-  const heroImageUrl = bgFailed
-    ? FALLBACK_HERO
-    : resolveMediaUrl(settings.heroImage) || FALLBACK_HERO;
+  const heroImageUrl = bgFailed ? '' : resolveMediaUrl(settings.heroImage);
 
   const lowestRateCabana = useMemo(() => {
     const validCabanas = cabanas.filter((c) => c.priceUSD > 0);
@@ -140,11 +135,11 @@ export function HeroSection({
 
   const startingRateLabel = lowestRateCabana
     ? formatPrice(lowestRateCabana.priceUSD)
-    : formatPrice(FALLBACK_NIGHTLY_USD);
+    : null;
 
   const phaseStatusLabel = useMemo(() => {
     if (cabanas.length === 0) {
-      return 'Phase 1 Open Now • 2 More Cabanas Coming Soon';
+      return null;
     }
     const openCount = cabanas.filter((c) => c.status === 'Available').length;
     const upcomingCount = cabanas.filter(
@@ -208,20 +203,24 @@ export function HeroSection({
       className="relative flex min-h-screen flex-col justify-between bg-forest-950 pt-28 pb-12 text-cream sm:pt-32 sm:pb-16"
     >
       {/* Hidden preloader image to detect broken hero URLs gracefully */}
-      <img
-        src={heroImageUrl}
-        alt=""
-        aria-hidden="true"
-        onError={() => setBgFailed(true)}
-        className="hidden"
-      />
+      {heroImageUrl && (
+        <img
+          src={heroImageUrl}
+          alt=""
+          aria-hidden="true"
+          onError={() => setBgFailed(true)}
+          className="hidden"
+        />
+      )}
 
       {/* Scenic Background Layer */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div
-          className="absolute inset-0 scale-105 bg-cover bg-center opacity-80 transition-opacity duration-700"
-          style={{ backgroundImage: `url("${heroImageUrl}")` }}
-        />
+        {heroImageUrl && (
+          <div
+            className="absolute inset-0 scale-105 bg-cover bg-center opacity-80 transition-opacity duration-700"
+            style={{ backgroundImage: `url("${heroImageUrl}")` }}
+          />
+        )}
         <div className="absolute inset-0 bg-gradient-to-b from-forest-950/65 via-forest-950/25 to-forest-950/75" />
       </div>
 
@@ -265,10 +264,15 @@ export function HeroSection({
             <span className="inline-flex items-center gap-1.5">
               <Sparkles className="h-4 w-4 shrink-0 text-[#C88A55]" />
               <span>
-                <span className="whitespace-nowrap">
-                  From {startingRateLabel} / night
-                </span>{' '}
-                &middot; Complimentary Ceylon Bed Tea
+                {startingRateLabel && (
+                  <>
+                    <span className="whitespace-nowrap">
+                      From {startingRateLabel} / night
+                    </span>{' '}
+                    &middot;{' '}
+                  </>
+                )}
+                Complimentary Ceylon Bed Tea
               </span>
             </span>
           </div>

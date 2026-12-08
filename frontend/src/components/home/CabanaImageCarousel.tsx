@@ -10,26 +10,26 @@ interface CabanaImageCarouselProps {
   onImageClick?: () => void;
 }
 
-const DEFAULT_FALLBACK_IMAGES = [
-  'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80',
-];
-
 export function CabanaImageCarousel({
   images,
   alt,
   heightClass = 'h-72 sm:h-96 lg:h-full',
   onImageClick,
 }: CabanaImageCarouselProps) {
-  const safeImages = images.length > 0 ? images : DEFAULT_FALLBACK_IMAGES;
+  const safeImages = images.filter((img) => Boolean(img && img.trim()));
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const goPrev = () => {
+    if (safeImages.length === 0) return;
     setCurrentIndex((prev) => (prev === 0 ? safeImages.length - 1 : prev - 1));
   };
 
   const goNext = () => {
+    if (safeImages.length === 0) return;
     setCurrentIndex((prev) => (prev === safeImages.length - 1 ? 0 : prev + 1));
   };
+
+  const activeImage = safeImages[currentIndex] || '';
 
   return (
     <div
@@ -37,7 +37,7 @@ export function CabanaImageCarousel({
     >
       <AnimatePresence mode="wait">
         <motion.div
-          key={`${safeImages[currentIndex]}-${currentIndex}`}
+          key={`${activeImage}-${currentIndex}`}
           initial={{ opacity: 0.4 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0.4 }}
@@ -48,7 +48,7 @@ export function CabanaImageCarousel({
           }`}
         >
           <SmartImage
-            src={safeImages[currentIndex]}
+            src={activeImage}
             alt={`${alt} — photo ${currentIndex + 1}`}
             className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
           />
