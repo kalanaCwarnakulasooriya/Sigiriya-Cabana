@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
-import { DEFAULT_SETTINGS, Settings } from '../models/Settings';
+import { env } from '../config/env';
 import { sendGuestInquiryEmail } from '../services/emailService';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -53,11 +53,10 @@ export const submitGuestInquiry = async (
       return;
     }
 
-    const settingsDoc = await Settings.findOne()
-      .select('contactEmail')
-      .lean();
+    // Always route customer website inquiries exclusively to the dedicated inquiry inbox (info@),
+    // never to the outgoing SMTP/admin support address (support@).
     const toEmail =
-      settingsDoc?.contactEmail?.trim() || DEFAULT_SETTINGS.contactEmail;
+      env.inquiryReceiverEmail || 'info@junglelifesigiriya.com';
 
     const delivery = await sendGuestInquiryEmail({
       toEmail,

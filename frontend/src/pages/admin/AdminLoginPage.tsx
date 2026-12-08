@@ -89,6 +89,8 @@ export function AdminLoginPage() {
   const [firstLoginConfirmPassword, setFirstLoginConfirmPassword] =
     useState('');
   const [showFirstLoginPassword, setShowFirstLoginPassword] = useState(false);
+  const [showFirstLoginConfirmPassword, setShowFirstLoginConfirmPassword] =
+    useState(false);
   const [firstLoginSubmitting, setFirstLoginSubmitting] = useState(false);
   const [firstLoginError, setFirstLoginError] = useState<string | null>(null);
 
@@ -102,6 +104,9 @@ export function AdminLoginPage() {
   const [otpCode, setOtpCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showResetNewPassword, setShowResetNewPassword] = useState(false);
+  const [showResetConfirmPassword, setShowResetConfirmPassword] =
+    useState(false);
   const [recoverySubmitting, setRecoverySubmitting] = useState(false);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [recoveryInfo, setRecoveryInfo] = useState<string | null>(null);
@@ -196,6 +201,8 @@ export function AdminLoginPage() {
         });
         setFirstLoginNewPassword('');
         setFirstLoginConfirmPassword('');
+        setShowFirstLoginPassword(false);
+        setShowFirstLoginConfirmPassword(false);
         setFirstLoginError(null);
         setPassword('');
       }
@@ -232,6 +239,8 @@ export function AdminLoginPage() {
     setOtpCode('');
     setNewPassword('');
     setConfirmNewPassword('');
+    setShowResetNewPassword(false);
+    setShowResetConfirmPassword(false);
     setRecoveryError(null);
     setRecoveryInfo(null);
     setRecoveryDevNotice(null);
@@ -240,6 +249,8 @@ export function AdminLoginPage() {
 
   const closeForgotModal = () => {
     setForgotOpen(false);
+    setShowResetNewPassword(false);
+    setShowResetConfirmPassword(false);
     setRecoveryError(null);
   };
 
@@ -498,7 +509,9 @@ export function AdminLoginPage() {
                   <div className="relative mt-1.5">
                     <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-muted" />
                     <input
-                      type={showFirstLoginPassword ? 'text' : 'password'}
+                      type={
+                        showFirstLoginConfirmPassword ? 'text' : 'password'
+                      }
                       autoComplete="new-password"
                       required
                       minLength={8}
@@ -507,8 +520,26 @@ export function AdminLoginPage() {
                         setFirstLoginConfirmPassword(e.target.value)
                       }
                       placeholder="Re-enter your new password"
-                      className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-10 pr-3.5 text-sm text-forest focus:border-terracotta focus:outline-none"
+                      className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-10 pr-10 text-sm text-forest focus:border-terracotta focus:outline-none"
                     />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShowFirstLoginConfirmPassword((prev) => !prev)
+                      }
+                      aria-label={
+                        showFirstLoginConfirmPassword
+                          ? 'Hide confirm password'
+                          : 'Show confirm password'
+                      }
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted transition-colors hover:text-forest focus:outline-none focus-visible:text-forest"
+                    >
+                      {showFirstLoginConfirmPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
                   </div>
                 </label>
 
@@ -641,7 +672,7 @@ export function AdminLoginPage() {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted hover:text-forest"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted transition-colors hover:text-forest focus:outline-none focus-visible:text-forest"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -841,15 +872,35 @@ export function AdminLoginPage() {
                     <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
                       New Strong Password
                     </span>
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Min 8 chars, upper, lower & number"
-                      className="mt-1 w-full rounded-xl border border-forest/15 bg-white px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:outline-none"
-                    />
+                    <div className="relative mt-1">
+                      <input
+                        type={showResetNewPassword ? 'text' : 'password'}
+                        required
+                        minLength={8}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="Min 8 chars, upper, lower & number"
+                        className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-3.5 pr-10 text-sm text-forest focus:border-terracotta focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShowResetNewPassword((prev) => !prev)
+                        }
+                        aria-label={
+                          showResetNewPassword
+                            ? 'Hide new password'
+                            : 'Show new password'
+                        }
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted transition-colors hover:text-forest focus:outline-none focus-visible:text-forest"
+                      >
+                        {showResetNewPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
                   </label>
 
                   <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-forest/10 bg-white p-2.5">
@@ -874,14 +925,34 @@ export function AdminLoginPage() {
                     <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
                       Confirm New Password
                     </span>
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      value={confirmNewPassword}
-                      onChange={(e) => setConfirmNewPassword(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-forest/15 bg-white px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:outline-none"
-                    />
+                    <div className="relative mt-1">
+                      <input
+                        type={showResetConfirmPassword ? 'text' : 'password'}
+                        required
+                        minLength={8}
+                        value={confirmNewPassword}
+                        onChange={(e) => setConfirmNewPassword(e.target.value)}
+                        className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-3.5 pr-10 text-sm text-forest focus:border-terracotta focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShowResetConfirmPassword((prev) => !prev)
+                        }
+                        aria-label={
+                          showResetConfirmPassword
+                            ? 'Hide confirm password'
+                            : 'Show confirm password'
+                        }
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted transition-colors hover:text-forest focus:outline-none focus-visible:text-forest"
+                      >
+                        {showResetConfirmPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
                   </label>
 
                   {recoveryError && (

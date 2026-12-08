@@ -33,7 +33,7 @@ export const FALLBACK_SETTINGS: SiteSettings = {
   whatsappReservations: '+94771234567',
   whatsappHelp: '+94771234567',
   whatsappGulf: '+94771234567',
-  contactEmail: 'reservations@junglelifesigiriya.com',
+  contactEmail: 'info@junglelifesigiriya.com',
   heroTitle: 'Nature’s Embrace in the Heart of Sigiriya',
   heroSubtitle:
     'Step into Jungle Life—an intimate three-cabana eco-retreat nestled within Sigiriya’s tranquil forest wilderness, just 7 minutes from Lion Rock. Our flagship Kumbuk Forest Cabana is open now for Phase 1 stays, with two new woodland sanctuaries arriving soon.',

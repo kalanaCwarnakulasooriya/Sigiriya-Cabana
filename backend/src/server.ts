@@ -1,10 +1,14 @@
 import { createApp } from './app';
 import { connectDatabase, disconnectDatabase } from './config/db';
 import { env } from './config/env';
+import { logCloudinaryStatus } from './services/cloudinaryService';
+import { verifySmtpTransporter } from './services/emailService';
 
 const startServer = async (): Promise<void> => {
   try {
     await connectDatabase();
+    await verifySmtpTransporter();
+    logCloudinaryStatus();
 
     const app = createApp();
     const server = app.listen(env.port, () => {

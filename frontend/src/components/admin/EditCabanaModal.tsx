@@ -219,8 +219,14 @@ export function EditCabanaModal({
 
   const handleRemoveImage = async (imgUrl: string, index: number) => {
     setImages((prev) => prev.filter((_, i) => i !== index));
-    // Also clean up locally uploaded file from /uploads if applicable
-    if (imgUrl.startsWith('/uploads/')) {
+    // Also clean up uploaded media from Cloudinary or legacy /uploads if applicable
+    if (imgUrl.includes('res.cloudinary.com/')) {
+      try {
+        await deleteUploadedImage(imgUrl);
+      } catch {
+        // Non-fatal if already removed
+      }
+    } else if (imgUrl.startsWith('/uploads/')) {
       const filename = imgUrl.replace('/uploads/', '');
       if (filename) {
         try {
@@ -603,7 +609,8 @@ export function EditCabanaModal({
                             </button>
                           ) : (
                             <span className="truncate text-charcoal-muted">
-                              {img.startsWith('/uploads/')
+                              {img.startsWith('/uploads/') ||
+                              img.includes('res.cloudinary.com/')
                                 ? 'Uploaded'
                                 : 'External URL'}
                             </span>

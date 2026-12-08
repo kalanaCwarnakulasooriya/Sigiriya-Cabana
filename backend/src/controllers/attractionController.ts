@@ -8,6 +8,7 @@ import {
   DEFAULT_SETTINGS,
   Settings,
 } from '../models';
+import { deleteStoredImage } from '../services/cloudinaryService';
 import { AppError } from '../utils/AppError';
 import { asyncHandler } from '../utils/asyncHandler';
 
@@ -194,6 +195,8 @@ export const deleteAttraction = asyncHandler(
     if (!attraction) {
       throw new AppError('Attraction not found.', 404);
     }
+
+    await deleteStoredImage(attraction.imageUrl);
 
     res.status(200).json({
       success: true,

@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../config/env';
 import type { AdminRole } from '../models';
 
@@ -15,16 +15,46 @@ const ROLE_DISPLAY_LABELS: Record<AdminRole, string> = {
 const isSmtpConfigured = (): boolean =>
   Boolean(env.smtpHost && env.smtpUser && env.smtpPass);
 
-const createSmtpTransporter = () =>
-  nodemailer.createTransport({
-    host: env.smtpHost,
-    port: env.smtpPort,
-    secure: env.smtpSecure,
-    auth: {
-      user: env.smtpUser,
-      pass: env.smtpPass,
-    },
-  });
+let cachedTransporter: Transporter | null = null;
+
+const getSmtpTransporter = (): Transporter => {
+  if (!cachedTransporter) {
+    cachedTransporter = nodemailer.createTransport({
+      host: env.smtpHost,
+      port: env.smtpPort,
+      secure: env.smtpSecure,
+      auth: {
+        user: env.smtpUser,
+        pass: env.smtpPass,
+      },
+    });
+  }
+  return cachedTransporter;
+};
+
+export const verifySmtpTransporter = async (): Promise<boolean> => {
+  if (!isSmtpConfigured()) {
+    console.log(
+      `[Email] SMTP credentials not configured — using local console fallback (from: ${env.smtpFrom}, inquiries -> ${env.inquiryReceiverEmail})`
+    );
+    return false;
+  }
+
+  try {
+    const transporter = getSmtpTransporter();
+    await transporter.verify();
+    console.log(
+      `[Email] SMTP transporter ready (${env.smtpHost}:${env.smtpPort}, from: ${env.smtpFrom}, inquiries -> ${env.inquiryReceiverEmail})`
+    );
+    return true;
+  } catch (err) {
+    console.error(
+      `[Email] SMTP transporter verification failed (${env.smtpHost}:${env.smtpPort}):`,
+      err
+    );
+    return false;
+  }
+};
 
 const escapeHtml = (value: string): string =>
   value
@@ -43,7 +73,7 @@ export const sendPasswordResetOtpEmail = async (params: {
   const { toEmail, username, otpCode, expiresInMinutes } = params;
 
   if (isSmtpConfigured()) {
-    const transporter = createSmtpTransporter();
+    const transporter = getSmtpTransporter();
 
     await transporter.sendMail({
       from: env.smtpFrom,
@@ -89,6 +119,7 @@ export const sendPasswordResetOtpEmail = async (params: {
   // Local development fallback — log OTP cleanly in server console
   console.log('\n==============================================================');
   console.log('[Jungle Life Security] PASSWORD RESET 6-DIGIT OTP (LOCAL DEV)');
+  console.log(`  From      : ${env.smtpFrom}`);
   console.log(`  Account   : ${username} (${toEmail})`);
   console.log(`  OTP Code  : ${otpCode}`);
   console.log(`  Expires In: ${expiresInMinutes} minutes`);
@@ -127,7 +158,7 @@ export const sendAdminWelcomeEmail = async (params: {
 
   if (isSmtpConfigured()) {
     try {
-      const transporter = createSmtpTransporter();
+      const transporter = getSmtpTransporter();
       await transporter.sendMail({
         from: env.smtpFrom,
         to: toEmail,
@@ -188,6 +219,7 @@ export const sendAdminWelcomeEmail = async (params: {
   // Local development fallback — log clean formatted email payload to server console
   console.log('\n==============================================================');
   console.log('[Jungle Life Security] ADMIN WELCOME EMAIL (LOCAL DEV CONSOLE)');
+  console.log(`  From               : ${env.smtpFrom}`);
   console.log(`  To                 : ${fullName} <${toEmail}>`);
   console.log(`  Subject            : Jungle Life — Admin Console Access`);
   console.log(`  Login URL          : ${loginUrl}`);
@@ -202,13 +234,15 @@ export const sendAdminWelcomeEmail = async (params: {
 };
 
 export const sendGuestInquiryEmail = async (params: {
-  toEmail: string;
+  toEmail?: string;
   guestName: string;
   guestEmail: string;
   topic: string;
   message: string;
 }): Promise<EmailDeliveryResult> => {
   const { toEmail, guestName, guestEmail, topic, message } = params;
+  const recipientEmail =
+    toEmail?.trim() || env.inquiryReceiverEmail || 'info@junglelifesigiriya.com';
   const subject = `[Jungle Life Sigiriya Inquiry] ${topic} — ${guestName}`;
   const submittedAt = new Date().toUTCString();
 
@@ -231,10 +265,10 @@ export const sendGuestInquiryEmail = async (params: {
 
   if (isSmtpConfigured()) {
     try {
-      const transporter = createSmtpTransporter();
+      const transporter = getSmtpTransporter();
       await transporter.sendMail({
         from: env.smtpFrom,
-        to: toEmail,
+        to: recipientEmail,
         replyTo: guestEmail,
         subject,
         text: plainText,
@@ -293,8 +327,9 @@ export const sendGuestInquiryEmail = async (params: {
   // Local development fallback — log formatted inquiry cleanly in server console
   console.log('\n==============================================================');
   console.log('[Jungle Life Concierge] GUEST INQUIRY EMAIL (LOCAL DEV CONSOLE)');
-  console.log(`  To          : ${toEmail}`);
-  console.log(`  Reply-To    : ${guestName} <${guestEmail}>`);
+  console.log(`  From        : ${env.smtpFrom}`);
+  console.log(`  To          : ${recipientEmail}`);
+  console.log(`  Reply-To    : ${guestEmail}`);
   console.log(`  Subject     : ${subject}`);
   console.log(`  Topic       : ${topic}`);
   console.log(`  Submitted   : ${submittedAt}`);

@@ -7,6 +7,8 @@ import {
   Clock,
   Copy,
   Edit3,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   Lock,
@@ -98,7 +100,7 @@ interface CreatedCredentialBanner {
 }
 
 export function AdminUsersSecurityPage() {
-  const { admin: currentAdmin } = useAdminAuth();
+  const { admin: currentAdmin, refreshSession } = useAdminAuth();
   const [activeSection, setActiveSection] =
     useState<SecuritySectionTab>('users');
 
@@ -119,12 +121,14 @@ export function AdminUsersSecurityPage() {
   const [newEmail, setNewEmail] = useState('');
   const [newRole, setNewRole] = useState<AdminRole>('reservation_manager');
   const [newTempPassword, setNewTempPassword] = useState('');
+  const [showNewTempPassword, setShowNewTempPassword] = useState(false);
   const [addSubmitting, setAddSubmitting] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
 
   // Edit User Modal state
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [editFullName, setEditFullName] = useState('');
+  const [editUsername, setEditUsername] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editRole, setEditRole] = useState<AdminRole>('reservation_manager');
   const [editStatus, setEditStatus] = useState<AdminStatus>('active');
@@ -134,6 +138,7 @@ export function AdminUsersSecurityPage() {
   // Reset Password Modal state
   const [resetTarget, setResetTarget] = useState<AdminUser | null>(null);
   const [resetTempPassword, setResetTempPassword] = useState('');
+  const [showResetTempPassword, setShowResetTempPassword] = useState(false);
   const [resetSubmitting, setResetSubmitting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
 
@@ -168,6 +173,7 @@ export function AdminUsersSecurityPage() {
     setNewEmail('');
     setNewRole('reservation_manager');
     setNewTempPassword(generateTempPassword());
+    setShowNewTempPassword(false);
     setAddError(null);
     setAddModalOpen(true);
   };
@@ -241,6 +247,7 @@ export function AdminUsersSecurityPage() {
   const openEditModal = (user: AdminUser) => {
     setEditingUser(user);
     setEditFullName(user.fullName || user.username);
+    setEditUsername(user.username || '');
     setEditEmail(user.email || '');
     setEditRole(user.role);
     setEditStatus(user.status || 'active');
@@ -251,22 +258,38 @@ export function AdminUsersSecurityPage() {
     e.preventDefault();
     if (!editingUser) return;
     setEditError(null);
+
+    const cleanUsername = editUsername.trim().toLowerCase();
+    if (
+      cleanUsername !== editingUser.username &&
+      !/^[a-z0-9._]{3,30}$/.test(cleanUsername)
+    ) {
+      setEditError(
+        'Username must be 3–30 characters using lowercase letters, numbers, underscores, or dots.'
+      );
+      return;
+    }
+
     setEditSubmitting(true);
 
     try {
       const { user, message } = await updateAdminUser(editingUser.id, {
         fullName: editFullName.trim(),
+        username: cleanUsername,
         email: editEmail.trim().toLowerCase(),
         role: editRole,
         status: editStatus,
       });
       setUsers((prev) => prev.map((u) => (u.id === user.id ? user : u)));
+      if (user.id === currentAdmin?.id) {
+        void refreshSession();
+      }
       setAuditRefreshSignal((n) => n + 1);
       setEditingUser(null);
       showToast(message);
     } catch (err) {
       setEditError(
-        extractApiErrorMessage(err, 'Unable to update user role or status.')
+        extractApiErrorMessage(err, 'Unable to update user details.')
       );
     } finally {
       setEditSubmitting(false);
@@ -277,6 +300,7 @@ export function AdminUsersSecurityPage() {
   const openResetPasswordModal = (user: AdminUser) => {
     setResetTarget(user);
     setResetTempPassword(generateTempPassword());
+    setShowResetTempPassword(false);
     setResetError(null);
   };
 
@@ -861,14 +885,34 @@ export function AdminUsersSecurityPage() {
                       Generate
                     </button>
                   </div>
-                  <input
-                    type="text"
-                    required
-                    minLength={8}
-                    value={newTempPassword}
-                    onChange={(e) => setNewTempPassword(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 font-mono text-sm font-semibold text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-                  />
+                  <div className="relative mt-1">
+                    <input
+                      type={showNewTempPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      value={newTempPassword}
+                      onChange={(e) => setNewTempPassword(e.target.value)}
+                      className="w-full rounded-xl border border-forest/15 bg-cream py-2.5 pl-3.5 pr-10 font-mono text-sm font-semibold text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShowNewTempPassword((prev) => !prev)
+                      }
+                      aria-label={
+                        showNewTempPassword
+                          ? 'Hide temporary password'
+                          : 'Show temporary password'
+                      }
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted transition-colors hover:text-forest focus:outline-none focus-visible:text-forest"
+                    >
+                      {showNewTempPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
                 </label>
 
                 <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-forest/10 bg-cream/70 p-2.5">
@@ -980,6 +1024,25 @@ export function AdminUsersSecurityPage() {
                     onChange={(e) => setEditFullName(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
                   />
+                </label>
+
+                <label className="block">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
+                    Username
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={30}
+                    value={editUsername}
+                    onChange={(e) => setEditUsername(e.target.value)}
+                    placeholder="e.g., nimali.p"
+                    className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 font-mono text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                  />
+                  <span className="mt-1 block text-[11px] text-charcoal-muted">
+                    3–30 chars: lowercase letters, numbers, underscores, or dots.
+                  </span>
                 </label>
 
                 <label className="block">
@@ -1134,14 +1197,34 @@ export function AdminUsersSecurityPage() {
                       Generate
                     </button>
                   </div>
-                  <input
-                    type="text"
-                    required
-                    minLength={8}
-                    value={resetTempPassword}
-                    onChange={(e) => setResetTempPassword(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 font-mono text-sm font-semibold text-forest focus:border-terracotta focus:bg-white focus:outline-none"
-                  />
+                  <div className="relative mt-1">
+                    <input
+                      type={showResetTempPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      value={resetTempPassword}
+                      onChange={(e) => setResetTempPassword(e.target.value)}
+                      className="w-full rounded-xl border border-forest/15 bg-cream py-2.5 pl-3.5 pr-10 font-mono text-sm font-semibold text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShowResetTempPassword((prev) => !prev)
+                      }
+                      aria-label={
+                        showResetTempPassword
+                          ? 'Hide temporary password'
+                          : 'Show temporary password'
+                      }
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted transition-colors hover:text-forest focus:outline-none focus-visible:text-forest"
+                    >
+                      {showResetTempPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
                 </label>
 
                 <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-forest/10 bg-cream/70 p-2.5">

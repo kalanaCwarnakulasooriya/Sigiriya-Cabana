@@ -9,6 +9,7 @@ import {
   LEGACY_GALLERY_TITLE_MAP,
   Settings,
 } from '../models';
+import { deleteStoredImage } from '../services/cloudinaryService';
 import { AppError } from '../utils/AppError';
 import { asyncHandler } from '../utils/asyncHandler';
 
@@ -171,6 +172,8 @@ export const deleteGalleryItem = asyncHandler(
     if (!item) {
       throw new AppError('Gallery item not found.', 404);
     }
+
+    await deleteStoredImage(item.imageUrl);
 
     res.status(200).json({
       success: true,

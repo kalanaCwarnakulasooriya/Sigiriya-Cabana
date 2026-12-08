@@ -166,7 +166,7 @@ export const createAdminUser = asyncHandler(
   }
 );
 
-// ---------- PATCH /api/users/:id ----------
+// ---------- PATCH / PUT /api/users/:id ----------
 export const updateAdminUser = asyncHandler(
   async (req: Request, res: Response) => {
     const { id } = req.params;
@@ -174,8 +174,9 @@ export const updateAdminUser = asyncHandler(
       throw new AppError('Invalid user ID.', 400);
     }
 
-    const { fullName, email, role, status } = req.body as {
+    const { fullName, username, email, role, status } = req.body as {
       fullName?: string;
+      username?: string;
       email?: string;
       role?: string;
       status?: string;
@@ -198,6 +199,41 @@ export const updateAdminUser = asyncHandler(
         throw new AppError('Full name must be at least 2 characters.', 400);
       }
       target.fullName = cleanName;
+    }
+
+    if (username !== undefined) {
+      if (typeof username !== 'string') {
+        throw new AppError('Username must be a valid string.', 400);
+      }
+      const cleanUsername = username.trim().toLowerCase();
+      if (cleanUsername !== target.username) {
+        if (!/^[a-z0-9._]{3,30}$/.test(cleanUsername)) {
+          throw new AppError(
+            'Username must be 3–30 characters using lowercase letters, numbers, underscores, or dots.',
+            400
+          );
+        }
+
+        const existingUsername = await Admin.findOne({
+          username: cleanUsername,
+          _id: { $ne: target._id },
+        }).lean();
+
+        if (existingUsername) {
+          throw new AppError(
+            `Username "${cleanUsername}" is already taken.`,
+            409
+          );
+        }
+
+        if (isPrimary && !target.isPrimarySuperAdmin) {
+          target.isPrimarySuperAdmin = true;
+        }
+
+        const previousUsername = target.username;
+        changes.push(`username: ${previousUsername} -> ${cleanUsername}`);
+        target.username = cleanUsername;
+      }
     }
 
     if (email !== undefined) {

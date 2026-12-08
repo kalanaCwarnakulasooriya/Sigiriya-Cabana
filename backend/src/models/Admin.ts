@@ -89,7 +89,7 @@ const adminSchema = new Schema<IAdminDocument>(
       type: String,
       trim: true,
       lowercase: true,
-      default: 'reservations@junglelifesigiriya.com',
+      default: 'support@junglelifesigiriya.com',
       maxlength: [160, 'Email cannot exceed 160 characters'],
     },
     role: {

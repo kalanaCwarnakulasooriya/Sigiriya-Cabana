@@ -241,6 +241,7 @@ export interface CreateAdminUserPayload {
 
 export interface UpdateAdminUserPayload {
   fullName?: string;
+  username?: string;
   email?: string;
   role?: AdminRole;
   status?: AdminStatus;
@@ -522,6 +523,16 @@ export const uploadMultipleImages = async (
   return data.data;
 };
 
-export const deleteUploadedImage = async (filename: string): Promise<void> => {
-  await apiClient.delete(`/upload/${encodeURIComponent(filename)}`);
+export const deleteUploadedImage = async (
+  urlOrFilename: string
+): Promise<void> => {
+  const trimmed = urlOrFilename.trim();
+  if (!trimmed) return;
+  if (/^https?:\/\//i.test(trimmed) || trimmed.includes('/')) {
+    await apiClient.delete('/upload', {
+      params: { url: trimmed },
+    });
+    return;
+  }
+  await apiClient.delete(`/upload/${encodeURIComponent(trimmed)}`);
 };

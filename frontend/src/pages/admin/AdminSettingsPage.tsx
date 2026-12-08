@@ -282,7 +282,7 @@ export function AdminSettingsPage() {
                   required
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
-                  placeholder="reservations@junglelifesigiriya.com"
+                  placeholder="info@junglelifesigiriya.com"
                   className="mt-1.5 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
                 />
                 <span className="mt-1 block text-[11px] text-charcoal-muted">

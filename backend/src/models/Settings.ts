@@ -56,7 +56,7 @@ export const DEFAULT_SETTINGS: ISettings = {
   whatsappReservations: '+94771234567',
   whatsappHelp: '+94771234567',
   whatsappGulf: '+94771234567',
-  contactEmail: 'reservations@junglelifesigiriya.com',
+  contactEmail: 'info@junglelifesigiriya.com',
   heroTitle: DEFAULT_HERO_TITLE,
   heroSubtitle: DEFAULT_HERO_SUBTITLE,
   heroImage: DEFAULT_HERO_IMAGE,

@@ -8,6 +8,7 @@ import {
   DEFAULT_SETTINGS,
   Settings,
 } from '../models';
+import { deleteStoredImage } from '../services/cloudinaryService';
 import { AppError } from '../utils/AppError';
 import { asyncHandler } from '../utils/asyncHandler';
 import { roundCurrency, slugify } from '../utils/pricingUtils';
@@ -439,6 +440,12 @@ export const deleteCabana = asyncHandler(
     }
 
     await cabana.deleteOne();
+
+    if (Array.isArray(cabana.images) && cabana.images.length > 0) {
+      await Promise.allSettled(
+        cabana.images.map((imageUrl) => deleteStoredImage(imageUrl))
+      );
+    }
 
     res.status(200).json({
       success: true,

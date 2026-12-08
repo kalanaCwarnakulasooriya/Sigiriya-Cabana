@@ -26,6 +26,7 @@ interface AdminAuthContextValue {
   isLoading: boolean;
   login: (payload: LoginPayload) => Promise<LoginOutcome>;
   logout: () => Promise<void>;
+  refreshSession: () => Promise<void>;
   clearSession: () => void;
 }
 
@@ -101,9 +102,10 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       isLoading,
       login,
       logout,
+      refreshSession: verifySession,
       clearSession,
     }),
-    [admin, isLoading, login, logout, clearSession]
+    [admin, isLoading, login, logout, verifySession, clearSession]
   );
 
   return (

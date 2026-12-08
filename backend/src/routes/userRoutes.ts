@@ -15,6 +15,7 @@ router.use(authenticateAdmin, requireRole('super_admin'));
 router.get('/', listAdminUsers);
 router.post('/', createAdminUser);
 router.patch('/:id', updateAdminUser);
+router.put('/:id', updateAdminUser);
 router.post('/:id/reset-password', adminResetUserPassword);
 router.delete('/:id', deleteAdminUser);
 

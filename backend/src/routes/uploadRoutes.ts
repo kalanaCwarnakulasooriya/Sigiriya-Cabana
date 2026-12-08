@@ -28,6 +28,7 @@ router.post(
   uploadMultipleImages
 );
 
+router.delete('/', ...uploadAccess, deleteUploadedImage);
 router.delete('/:filename', ...uploadAccess, deleteUploadedImage);
 
 export default router;

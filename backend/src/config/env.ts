@@ -62,7 +62,10 @@ export const env = {
   payhereSandbox: process.env.PAYHERE_SANDBOX !== 'false',
   stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
   adminDefaultEmail:
-    process.env.ADMIN_EMAIL || 'reservations@junglelifesigiriya.com',
+    process.env.ADMIN_EMAIL || 'support@junglelifesigiriya.com',
+  inquiryReceiverEmail: (
+    process.env.INQUIRY_RECEIVER_EMAIL || 'info@junglelifesigiriya.com'
+  ).trim(),
   smtpHost: process.env.SMTP_HOST || '',
   smtpPort: parsePort(process.env.SMTP_PORT, 587),
   smtpSecure: process.env.SMTP_SECURE === 'true',
@@ -70,7 +73,10 @@ export const env = {
   smtpPass: process.env.SMTP_PASS || '',
   smtpFrom:
     process.env.SMTP_FROM ||
-    'Jungle Life Security <reservations@junglelifesigiriya.com>',
+    'Jungle Life Sigiriya <support@junglelifesigiriya.com>',
+  cloudinaryCloudName: (process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
+  cloudinaryApiKey: (process.env.CLOUDINARY_API_KEY || '').trim(),
+  cloudinaryApiSecret: (process.env.CLOUDINARY_API_SECRET || '').trim(),
 } as const;
 
 if (env.isProd && !process.env.JWT_SECRET) {
