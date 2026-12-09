@@ -314,10 +314,10 @@ export function EditCabanaModal({
             initial={{ opacity: 0, scale: 0.96, y: 18 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
-            className="relative z-10 flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-gold/25 bg-cream shadow-2xl"
+            className="relative z-10 flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-gold/25 bg-cream shadow-2xl"
           >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-forest/10 bg-white px-6 py-4">
+            <div className="shrink-0 flex items-center justify-between border-b border-forest/10 bg-white px-6 py-4">
               <div>
                 <span className="eyebrow-label text-[10px]">
                   {isCreateMode ? 'New Sanctuary' : 'Edit Cabana'}
@@ -333,17 +333,19 @@ export function EditCabanaModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close edit cabana modal"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-forest/15 text-forest hover:bg-cream-soft"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-forest/15 text-forest hover:bg-cream-soft"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            {/* Form Body */}
+            {/* Form wrapping scrollable body and pinned footer */}
             <form
               onSubmit={handleSave}
-              className="overflow-y-auto p-6 space-y-6"
+              className="flex min-h-0 flex-1 flex-col overflow-hidden"
             >
+              {/* Scrollable Form Body */}
+              <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
               {/* Basic Info */}
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
@@ -630,15 +632,19 @@ export function EditCabanaModal({
                 )}
               </div>
 
+              </div>
+
               {error && (
-                <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{error}</span>
+                <div className="shrink-0 border-t border-rose-200 bg-rose-50 px-6 py-2.5">
+                  <div className="flex items-start gap-2 text-xs font-medium text-rose-700">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{error}</span>
+                  </div>
                 </div>
               )}
 
-              {/* Footer Buttons */}
-              <div className="flex flex-col-reverse justify-end gap-3 border-t border-forest/10 pt-4 sm:flex-row">
+              {/* Pinned Footer Buttons */}
+              <div className="shrink-0 border-t border-forest/10 bg-white/95 backdrop-blur px-6 py-4 flex flex-col-reverse justify-end gap-3 sm:flex-row">
                 <button
                   type="button"
                   onClick={onClose}

@@ -820,75 +820,83 @@ export function AdminLoginPage() {
               initial={{ opacity: 0, scale: 0.95, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              className="relative z-10 w-full max-w-md rounded-3xl border border-[#C88A55]/30 bg-cream p-6 shadow-2xl sm:p-7"
+              className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-[#C88A55]/30 bg-cream shadow-2xl"
             >
-              <button
-                type="button"
-                onClick={closeForgotModal}
-                aria-label="Close password recovery modal"
-                className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-forest/15 text-forest hover:bg-cream-soft"
-              >
-                <X className="h-4 w-4" />
-              </button>
-
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-forest text-gold-light">
-                  <KeyRound className="h-5 w-5" />
+              <div className="shrink-0 flex items-center justify-between gap-3 border-b border-forest/10 bg-white px-6 py-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-forest text-gold-light">
+                    <KeyRound className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-terracotta-700">
+                      Step {recoveryStep} of 2
+                    </span>
+                    <h2
+                      id="forgot-password-heading"
+                      className="font-serif text-2xl font-medium text-forest"
+                    >
+                      {recoveryStep === 1
+                        ? 'Password Recovery'
+                        : 'Enter 6-Digit OTP'}
+                    </h2>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-terracotta-700">
-                    Step {recoveryStep} of 2
-                  </span>
-                  <h2
-                    id="forgot-password-heading"
-                    className="font-serif text-2xl font-medium text-forest"
-                  >
-                    {recoveryStep === 1
-                      ? 'Password Recovery'
-                      : 'Enter 6-Digit OTP'}
-                  </h2>
-                </div>
+                <button
+                  type="button"
+                  onClick={closeForgotModal}
+                  aria-label="Close password recovery modal"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-forest/15 text-forest hover:bg-cream-soft"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
 
               {recoveryStep === 1 ? (
-                <form onSubmit={handleRequestOtp} className="mt-5 space-y-4">
-                  <p className="text-xs leading-relaxed text-charcoal-muted">
-                    Enter your admin username or email address and complete the
-                    verification check. A 6-digit one-time code valid for 10
-                    minutes will be sent.
-                  </p>
+                <form
+                  onSubmit={handleRequestOtp}
+                  className="flex min-h-0 flex-1 flex-col overflow-hidden"
+                >
+                  <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+                    <p className="text-xs leading-relaxed text-charcoal-muted">
+                      Enter your admin username or email address and complete
+                      the verification check. A 6-digit one-time code valid for
+                      10 minutes will be sent.
+                    </p>
 
-                  <label className="block">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
-                      Admin Username or Email
-                    </span>
-                    <div className="relative mt-1.5">
-                      <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-muted" />
-                      <input
-                        type="text"
-                        required
-                        value={recoveryIdentifier}
-                        onChange={(e) => setRecoveryIdentifier(e.target.value)}
-                        placeholder="admin or reservations@junglelifesigiriya.com"
-                        className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-10 pr-3.5 text-sm text-forest focus:border-terracotta focus:outline-none"
-                      />
-                    </div>
-                  </label>
+                    <label className="block">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
+                        Admin Username or Email
+                      </span>
+                      <div className="relative mt-1.5">
+                        <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-muted" />
+                        <input
+                          type="text"
+                          required
+                          value={recoveryIdentifier}
+                          onChange={(e) => setRecoveryIdentifier(e.target.value)}
+                          placeholder="admin or reservations@junglelifesigiriya.com"
+                          className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-10 pr-3.5 text-sm text-forest focus:border-terracotta focus:outline-none"
+                        />
+                      </div>
+                    </label>
 
-                  <HumanVerificationWidget
-                    refreshKey={recoveryChallengeKey}
-                    disabled={recoverySubmitting}
-                    onChange={handleRecoveryVerificationChange}
-                  />
+                    <HumanVerificationWidget
+                      refreshKey={recoveryChallengeKey}
+                      disabled={recoverySubmitting}
+                      onChange={handleRecoveryVerificationChange}
+                    />
+                  </div>
 
                   {recoveryError && (
-                    <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <span>{recoveryError}</span>
+                    <div className="shrink-0 border-t border-rose-200 bg-rose-50 px-6 py-2.5">
+                      <div className="flex items-start gap-2 text-xs font-medium text-rose-700">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>{recoveryError}</span>
+                      </div>
                     </div>
                   )}
 
-                  <div className="flex justify-end gap-2.5 pt-1">
+                  <div className="shrink-0 border-t border-forest/10 bg-white/95 backdrop-blur px-6 py-4 flex justify-end gap-3">
                     <button
                       type="button"
                       onClick={closeForgotModal}
@@ -911,132 +919,143 @@ export function AdminLoginPage() {
                   </div>
                 </form>
               ) : (
-                <form onSubmit={handleResetPassword} className="mt-5 space-y-4">
-                  {recoveryInfo && (
-                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
-                      <p className="font-medium">{recoveryInfo}</p>
-                      {recoveryDevNotice && (
-                        <p className="mt-1 font-mono text-[11px] text-emerald-900/90">
-                          {recoveryDevNotice}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  <label className="block">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
-                      6-Digit Verification Code
-                    </span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      pattern="\d{6}"
-                      maxLength={6}
-                      required
-                      value={otpCode}
-                      onChange={(e) =>
-                        setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
-                      }
-                      placeholder="000000"
-                      className="mt-1 w-full rounded-xl border border-forest/20 bg-white px-4 py-2.5 text-center font-mono text-lg font-bold tracking-[0.35em] text-forest focus:border-terracotta focus:outline-none"
-                    />
-                  </label>
-
-                  <label className="block">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
-                      New Strong Password
-                    </span>
-                    <div className="relative mt-1">
-                      <input
-                        type={showResetNewPassword ? 'text' : 'password'}
-                        required
-                        minLength={8}
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="Min 8 chars, upper, lower & number"
-                        className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-3.5 pr-10 text-sm text-forest focus:border-terracotta focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShowResetNewPassword((prev) => !prev)
-                        }
-                        aria-label={
-                          showResetNewPassword
-                            ? 'Hide new password'
-                            : 'Show new password'
-                        }
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted transition-colors hover:text-forest focus:outline-none focus-visible:text-forest"
-                      >
-                        {showResetNewPassword ? (
-                          <EyeOff className="h-4 w-4" />
-                        ) : (
-                          <Eye className="h-4 w-4" />
+                <form
+                  onSubmit={handleResetPassword}
+                  className="flex min-h-0 flex-1 flex-col overflow-hidden"
+                >
+                  <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+                    {recoveryInfo && (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
+                        <p className="font-medium">{recoveryInfo}</p>
+                        {recoveryDevNotice && (
+                          <p className="mt-1 font-mono text-[11px] text-emerald-900/90">
+                            {recoveryDevNotice}
+                          </p>
                         )}
-                      </button>
-                    </div>
-                  </label>
+                      </div>
+                    )}
 
-                  <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-forest/10 bg-white p-2.5">
-                    {resetPolicyRules.map((rule) => (
-                      <span
-                        key={rule.label}
-                        className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
-                          rule.met ? 'text-emerald-700' : 'text-charcoal-muted'
-                        }`}
-                      >
-                        <Check
-                          className={`h-3 w-3 shrink-0 ${
-                            rule.met ? 'text-emerald-600' : 'text-forest/25'
-                          }`}
-                        />
-                        {rule.label}
+                    <label className="block">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
+                        6-Digit Verification Code
                       </span>
-                    ))}
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="\d{6}"
+                        maxLength={6}
+                        required
+                        value={otpCode}
+                        onChange={(e) =>
+                          setOtpCode(
+                            e.target.value.replace(/\D/g, '').slice(0, 6)
+                          )
+                        }
+                        placeholder="000000"
+                        className="mt-1 w-full rounded-xl border border-forest/20 bg-white px-4 py-2.5 text-center font-mono text-lg font-bold tracking-[0.35em] text-forest focus:border-terracotta focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
+                        New Strong Password
+                      </span>
+                      <div className="relative mt-1">
+                        <input
+                          type={showResetNewPassword ? 'text' : 'password'}
+                          required
+                          minLength={8}
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          placeholder="Min 8 chars, upper, lower & number"
+                          className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-3.5 pr-10 text-sm text-forest focus:border-terracotta focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowResetNewPassword((prev) => !prev)
+                          }
+                          aria-label={
+                            showResetNewPassword
+                              ? 'Hide new password'
+                              : 'Show new password'
+                          }
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted transition-colors hover:text-forest focus:outline-none focus-visible:text-forest"
+                        >
+                          {showResetNewPassword ? (
+                            <EyeOff className="h-4 w-4" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                    </label>
+
+                    <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-forest/10 bg-white p-2.5">
+                      {resetPolicyRules.map((rule) => (
+                        <span
+                          key={rule.label}
+                          className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
+                            rule.met
+                              ? 'text-emerald-700'
+                              : 'text-charcoal-muted'
+                          }`}
+                        >
+                          <Check
+                            className={`h-3 w-3 shrink-0 ${
+                              rule.met ? 'text-emerald-600' : 'text-forest/25'
+                            }`}
+                          />
+                          {rule.label}
+                        </span>
+                      ))}
+                    </div>
+
+                    <label className="block">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
+                        Confirm New Password
+                      </span>
+                      <div className="relative mt-1">
+                        <input
+                          type={showResetConfirmPassword ? 'text' : 'password'}
+                          required
+                          minLength={8}
+                          value={confirmNewPassword}
+                          onChange={(e) => setConfirmNewPassword(e.target.value)}
+                          className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-3.5 pr-10 text-sm text-forest focus:border-terracotta focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowResetConfirmPassword((prev) => !prev)
+                          }
+                          aria-label={
+                            showResetConfirmPassword
+                              ? 'Hide confirm password'
+                              : 'Show confirm password'
+                          }
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted transition-colors hover:text-forest focus:outline-none focus-visible:text-forest"
+                        >
+                          {showResetConfirmPassword ? (
+                            <EyeOff className="h-4 w-4" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                    </label>
                   </div>
 
-                  <label className="block">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
-                      Confirm New Password
-                    </span>
-                    <div className="relative mt-1">
-                      <input
-                        type={showResetConfirmPassword ? 'text' : 'password'}
-                        required
-                        minLength={8}
-                        value={confirmNewPassword}
-                        onChange={(e) => setConfirmNewPassword(e.target.value)}
-                        className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-3.5 pr-10 text-sm text-forest focus:border-terracotta focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShowResetConfirmPassword((prev) => !prev)
-                        }
-                        aria-label={
-                          showResetConfirmPassword
-                            ? 'Hide confirm password'
-                            : 'Show confirm password'
-                        }
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal-muted transition-colors hover:text-forest focus:outline-none focus-visible:text-forest"
-                      >
-                        {showResetConfirmPassword ? (
-                          <EyeOff className="h-4 w-4" />
-                        ) : (
-                          <Eye className="h-4 w-4" />
-                        )}
-                      </button>
-                    </div>
-                  </label>
-
                   {recoveryError && (
-                    <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <span>{recoveryError}</span>
+                    <div className="shrink-0 border-t border-rose-200 bg-rose-50 px-6 py-2.5">
+                      <div className="flex items-start gap-2 text-xs font-medium text-rose-700">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>{recoveryError}</span>
+                      </div>
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-2.5 pt-1">
+                  <div className="shrink-0 border-t border-forest/10 bg-white/95 backdrop-blur px-6 py-4 flex items-center justify-between gap-3">
                     <button
                       type="button"
                       onClick={() => {

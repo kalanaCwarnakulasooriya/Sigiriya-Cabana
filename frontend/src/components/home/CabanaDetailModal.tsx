@@ -6,7 +6,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Maximize2,
-  MessageCircle,
   TreePine,
   Trees,
   Users,
@@ -15,13 +14,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useCurrency } from '@/context/CurrencyContext';
-import { useSettings } from '@/context/SettingsContext';
 import { SmartImage } from '@/components/common/SmartImage';
-import {
-  buildWhatsAppUrl,
-  calculateNights,
-  getAmenityIcon,
-} from '@/utils/resortHelpers';
+import { calculateNights, getAmenityIcon } from '@/utils/resortHelpers';
 import type { AvailabilitySearch } from './HeroSection';
 import type { Cabana } from '@/types';
 
@@ -92,7 +86,6 @@ export function CabanaDetailModal({
 }: CabanaDetailModalProps) {
   const { currency, convertUsdToLkr, formatPrice, getPriceParts } =
     useCurrency();
-  const { settings } = useSettings();
   const [photoIndex, setPhotoIndex] = useState(0);
 
   const images = useMemo(() => {
@@ -410,13 +403,23 @@ export function CabanaDetailModal({
               </div>
 
               {/* Sticky Frosted Footer Action Bar */}
-              <div className="sticky bottom-0 z-20 flex flex-col items-center justify-between gap-3 border-t border-stone-200/80 bg-[#FAF8F5]/95 px-6 py-4 backdrop-blur-md sm:flex-row sm:px-8">
-                <p className="text-center text-xs text-charcoal-muted sm:text-left">
+              <div
+                className={`sticky bottom-0 z-20 flex flex-col items-center gap-3 border-t border-stone-200/80 bg-[#FAF8F5]/95 px-6 py-4 backdrop-blur-md sm:flex-row sm:px-8 ${
+                  cabana.status === 'Available'
+                    ? 'justify-between'
+                    : 'justify-center'
+                }`}
+              >
+                <p
+                  className={`text-center text-xs text-charcoal-muted ${
+                    cabana.status === 'Available' ? 'sm:text-left' : ''
+                  }`}
+                >
                   Complimentary morning Ceylon bed tea &amp; Starlink Wi-Fi
                   included with every stay.
                 </p>
 
-                {cabana.status === 'Available' ? (
+                {cabana.status === 'Available' && (
                   <button
                     type="button"
                     onClick={() => {
@@ -428,19 +431,6 @@ export function CabanaDetailModal({
                     <CalendarCheck className="h-4 w-4" />
                     Book This Cabana
                   </button>
-                ) : (
-                  <a
-                    href={buildWhatsAppUrl(
-                      settings.whatsappNumber,
-                      `Ayubowan! Please add me to the priority waitlist for "${cabana.name}" at Jungle Life in Sigiriya.`
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-primary w-full shrink-0 whitespace-nowrap sm:w-auto"
-                  >
-                    <MessageCircle className="h-4 w-4 text-gold-light" />
-                    Join Priority Waitlist
-                  </a>
                 )}
               </div>
             </div>

@@ -48,7 +48,6 @@ export function CabanaSectionSkeleton() {
               <div className="h-8 w-2/3 rounded bg-cream-deep" />
               <div className="h-4 w-full rounded bg-cream-soft" />
               <div className="h-4 w-4/5 rounded bg-cream-soft" />
-              <div className="mt-4 h-11 w-full rounded-full bg-cream-soft" />
             </div>
           </div>
         ))}

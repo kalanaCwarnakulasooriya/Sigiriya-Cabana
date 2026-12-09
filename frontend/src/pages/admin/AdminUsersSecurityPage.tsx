@@ -783,35 +783,40 @@ export function AdminUsersSecurityPage() {
               initial={{ opacity: 0, scale: 0.95, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              className="relative z-10 w-full max-w-lg rounded-3xl border border-gold/25 bg-white p-6 shadow-2xl sm:p-7"
+              className="relative z-10 flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-gold/25 bg-white shadow-2xl"
             >
-              <button
-                type="button"
-                onClick={() => setAddModalOpen(false)}
-                aria-label="Close modal"
-                className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-forest/15 text-forest hover:bg-cream-soft"
-              >
-                <X className="h-4 w-4" />
-              </button>
-
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-forest text-gold-light">
-                  <UserPlus className="h-5 w-5" />
+              <div className="shrink-0 flex items-center justify-between gap-3 border-b border-forest/10 bg-white px-6 py-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-forest text-gold-light">
+                    <UserPlus className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2
+                      id="add-admin-user-heading"
+                      className="font-serif text-2xl font-medium text-forest"
+                    >
+                      Add New Team Member
+                    </h2>
+                    <p className="text-xs text-charcoal-muted">
+                      User must set a personal password on first sign-in.
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2
-                    id="add-admin-user-heading"
-                    className="font-serif text-2xl font-medium text-forest"
-                  >
-                    Add New Team Member
-                  </h2>
-                  <p className="text-xs text-charcoal-muted">
-                    User must set a personal password on first sign-in.
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setAddModalOpen(false)}
+                  aria-label="Close modal"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-forest/15 text-forest hover:bg-cream-soft"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
 
-              <form onSubmit={handleCreateUser} className="mt-5 space-y-4">
+              <form
+                onSubmit={handleCreateUser}
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
+              >
+                <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
                     <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
@@ -938,14 +943,18 @@ export function AdminUsersSecurityPage() {
                   ))}
                 </div>
 
+                </div>
+
                 {addError && (
-                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{addError}</span>
+                  <div className="shrink-0 border-t border-rose-200 bg-rose-50 px-6 py-2.5">
+                    <div className="flex items-start gap-2 text-xs font-medium text-rose-700">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{addError}</span>
+                    </div>
                   </div>
                 )}
 
-                <div className="flex justify-end gap-2.5 pt-2">
+                <div className="shrink-0 border-t border-forest/10 bg-white/95 backdrop-blur px-6 py-4 flex justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setAddModalOpen(false)}
@@ -991,28 +1000,35 @@ export function AdminUsersSecurityPage() {
               initial={{ opacity: 0, scale: 0.95, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              className="relative z-10 w-full max-w-md rounded-3xl border border-gold/25 bg-white p-6 shadow-2xl sm:p-7"
+              className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-gold/25 bg-white shadow-2xl"
             >
-              <button
-                type="button"
-                onClick={() => setEditingUser(null)}
-                aria-label="Close modal"
-                className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-forest/15 text-forest hover:bg-cream-soft"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="shrink-0 flex items-center justify-between gap-3 border-b border-forest/10 bg-white px-6 py-4">
+                <div className="min-w-0">
+                  <h2
+                    id="edit-admin-user-heading"
+                    className="font-serif text-2xl font-medium text-forest"
+                  >
+                    Edit User Role &amp; Status
+                  </h2>
+                  <p className="mt-0.5 font-mono text-xs text-charcoal-muted">
+                    @{editingUser.username}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  aria-label="Close modal"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-forest/15 text-forest hover:bg-cream-soft"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
 
-              <h2
-                id="edit-admin-user-heading"
-                className="font-serif text-2xl font-medium text-forest"
+              <form
+                onSubmit={handleSaveUserEdit}
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
               >
-                Edit User Role &amp; Status
-              </h2>
-              <p className="mt-1 font-mono text-xs text-charcoal-muted">
-                @{editingUser.username}
-              </p>
-
-              <form onSubmit={handleSaveUserEdit} className="mt-5 space-y-4">
+                <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
                 <label className="block">
                   <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
                     Full Name
@@ -1088,14 +1104,18 @@ export function AdminUsersSecurityPage() {
                   onChange={setEditStatus}
                 />
 
+                </div>
+
                 {editError && (
-                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{editError}</span>
+                  <div className="shrink-0 border-t border-rose-200 bg-rose-50 px-6 py-2.5">
+                    <div className="flex items-start gap-2 text-xs font-medium text-rose-700">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{editError}</span>
+                    </div>
                   </div>
                 )}
 
-                <div className="flex justify-end gap-2.5 pt-2">
+                <div className="shrink-0 border-t border-forest/10 bg-white/95 backdrop-blur px-6 py-4 flex justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setEditingUser(null)}
@@ -1141,38 +1161,40 @@ export function AdminUsersSecurityPage() {
               initial={{ opacity: 0, scale: 0.95, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              className="relative z-10 w-full max-w-md rounded-3xl border border-gold/25 bg-white p-6 shadow-2xl sm:p-7"
+              className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-gold/25 bg-white shadow-2xl"
             >
-              <button
-                type="button"
-                onClick={() => setResetTarget(null)}
-                aria-label="Close modal"
-                className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-forest/15 text-forest hover:bg-cream-soft"
-              >
-                <X className="h-4 w-4" />
-              </button>
-
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-forest text-gold-light">
-                  <KeyRound className="h-5 w-5" />
+              <div className="shrink-0 flex items-center justify-between gap-3 border-b border-forest/10 bg-white px-6 py-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-forest text-gold-light">
+                    <KeyRound className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2
+                      id="reset-user-pwd-heading"
+                      className="font-serif text-2xl font-medium text-forest"
+                    >
+                      Reset User Password
+                    </h2>
+                    <p className="text-xs text-charcoal-muted">
+                      @{resetTarget.username} &bull; Revokes active sessions
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2
-                    id="reset-user-pwd-heading"
-                    className="font-serif text-2xl font-medium text-forest"
-                  >
-                    Reset User Password
-                  </h2>
-                  <p className="text-xs text-charcoal-muted">
-                    @{resetTarget.username} &bull; Revokes active sessions
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setResetTarget(null)}
+                  aria-label="Close modal"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-forest/15 text-forest hover:bg-cream-soft"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
 
               <form
                 onSubmit={handleConfirmResetPassword}
-                className="mt-5 space-y-4"
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
               >
+                <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
                 <p className="text-xs leading-relaxed text-charcoal-muted">
                   Set a new temporary strong password. This immediately logs out{' '}
                   <strong className="text-forest">
@@ -1250,14 +1272,18 @@ export function AdminUsersSecurityPage() {
                   ))}
                 </div>
 
+                </div>
+
                 {resetError && (
-                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{resetError}</span>
+                  <div className="shrink-0 border-t border-rose-200 bg-rose-50 px-6 py-2.5">
+                    <div className="flex items-start gap-2 text-xs font-medium text-rose-700">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{resetError}</span>
+                    </div>
                   </div>
                 )}
 
-                <div className="flex justify-end gap-2.5 pt-2">
+                <div className="shrink-0 border-t border-forest/10 bg-white/95 backdrop-blur px-6 py-4 flex justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setResetTarget(null)}

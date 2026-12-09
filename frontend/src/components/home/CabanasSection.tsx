@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Eye,
   Maximize2,
-  MessageCircle,
   RefreshCw,
   Sparkles,
   TreePine,
@@ -17,15 +16,10 @@ import {
   X,
 } from 'lucide-react';
 import { useCurrency } from '@/context/CurrencyContext';
-import { useSettings } from '@/context/SettingsContext';
 import { CabanaImageCarousel } from './CabanaImageCarousel';
 import { CabanaSectionSkeleton } from './CabanaSectionSkeleton';
 import { SmartImage } from '@/components/common/SmartImage';
-import {
-  buildWhatsAppUrl,
-  calculateNights,
-  getAmenityIcon,
-} from '@/utils/resortHelpers';
+import { calculateNights, getAmenityIcon } from '@/utils/resortHelpers';
 import type { AvailabilitySearch } from './HeroSection';
 import type { Cabana } from '@/types';
 
@@ -102,7 +96,6 @@ export function CabanasSection({
 }: CabanasSectionProps) {
   const { currency, convertUsdToLkr, formatPrice, getPriceParts } =
     useCurrency();
-  const { settings } = useSettings();
 
   const availableCabanas = cabanas.filter((c) => c.status === 'Available');
   const upcomingCabanas = cabanas.filter((c) => c.status !== 'Available');
@@ -436,18 +429,14 @@ export function CabanasSection({
                       </h3>
                     </div>
                     <p className="text-xs text-charcoal-muted sm:text-sm">
-                      Join our early-access waitlist via WhatsApp for opening
-                      dates & launch rates.
+                      Expanding our sanctuary in Sigiriya — Phase 2 forest
+                      cabanas currently under development.
                     </p>
                   </div>
 
                   <div className="grid gap-7 md:grid-cols-2">
                     {upcomingCabanas.map((cabana, idx) => {
                       const coverImage = cabana.images[0] || '';
-                      const whatsappHref = buildWhatsAppUrl(
-                        settings.whatsappNumber,
-                        `Ayubowan! I would love to be notified when "${cabana.name}" opens for bookings at Jungle Life in Sigiriya.`
-                      );
 
                       return (
                         <motion.article
@@ -498,56 +487,34 @@ export function CabanasSection({
                           </div>
 
                           {/* Card Body */}
-                          <div className="flex flex-1 flex-col justify-between p-6 sm:p-7">
-                            <div>
-                              <h4 className="font-serif text-2xl font-medium text-forest sm:text-3xl">
-                                {cabana.name}
-                              </h4>
-                              <p className="mt-1.5 font-serif text-base italic text-terracotta-700">
-                                {cabana.tagline}
-                              </p>
-                              <p className="mt-3 text-sm leading-relaxed text-charcoal-muted">
-                                {getCleanUpcomingDescription(cabana)}
-                              </p>
+                          <div className="flex flex-1 flex-col p-6 sm:p-7">
+                            <h4 className="font-serif text-2xl font-medium text-forest sm:text-3xl">
+                              {cabana.name}
+                            </h4>
+                            <p className="mt-1.5 font-serif text-base italic text-terracotta-700">
+                              {cabana.tagline}
+                            </p>
+                            <p className="mt-3 text-sm leading-relaxed text-charcoal-muted">
+                              {getCleanUpcomingDescription(cabana)}
+                            </p>
 
-                              {/* Teaser amenities */}
-                              {cabana.amenities.length > 0 && (
-                                <div className="mt-4 flex flex-wrap gap-1.5">
-                                  {cabana.amenities.slice(0, 3).map((item) => {
-                                    const Icon = getAmenityIcon(item);
-                                    return (
-                                      <span
-                                        key={item}
-                                        className="inline-flex items-center gap-1 rounded-full bg-cream px-2.5 py-1 text-[11px] font-medium text-forest/85"
-                                      >
-                                        <Icon className="h-3 w-3 text-terracotta" />
-                                        {item}
-                                      </span>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="mt-6 flex flex-col gap-2.5 border-t border-forest/10 pt-5 sm:flex-row">
-                              <button
-                                type="button"
-                                onClick={() => onViewDetails(cabana)}
-                                className="btn-outline whitespace-nowrap py-2.5 text-xs sm:flex-initial"
-                              >
-                                <Eye className="h-3.5 w-3.5" />
-                                Explore Concept
-                              </button>
-                              <a
-                                href={whatsappHref}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="btn-primary flex-1 whitespace-nowrap py-2.5 text-xs sm:text-sm"
-                              >
-                                <MessageCircle className="h-4 w-4 text-gold-light" />
-                                Join Priority Waitlist
-                              </a>
-                            </div>
+                            {/* Teaser amenities */}
+                            {cabana.amenities.length > 0 && (
+                              <div className="mt-4 flex flex-wrap gap-1.5">
+                                {cabana.amenities.slice(0, 3).map((item) => {
+                                  const Icon = getAmenityIcon(item);
+                                  return (
+                                    <span
+                                      key={item}
+                                      className="inline-flex items-center gap-1 rounded-full bg-cream px-2.5 py-1 text-[11px] font-medium text-forest/85"
+                                    >
+                                      <Icon className="h-3 w-3 text-terracotta" />
+                                      {item}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
                         </motion.article>
                       );
