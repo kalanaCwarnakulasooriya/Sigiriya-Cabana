@@ -462,6 +462,141 @@ export const sendGuestInquiryEmail = async (params: {
   return { deliveredVia: 'console' };
 };
 
+export const sendGuestInquiryAutoReplyEmail = async (params: {
+  guestName: string;
+  guestEmail: string;
+  topic: string;
+  message: string;
+  replyToEmail?: string;
+  whatsappDisplay?: string;
+}): Promise<EmailDeliveryResult> => {
+  const {
+    guestName,
+    guestEmail,
+    topic,
+    message,
+    replyToEmail = env.inquiryReceiverEmail || 'info@junglelifesigiriya.com',
+    whatsappDisplay = '+94 77 123 4567',
+  } = params;
+
+  const subject =
+    'Thank you for contacting Jungle Life Sigiriya — Inquiry Received';
+  const whatsappDigits = whatsappDisplay.replace(/\D/g, '') || '94771234567';
+  const whatsappHref = `https://wa.me/${whatsappDigits}`;
+  const trimmedQuote =
+    message.length > 600 ? `${message.slice(0, 597).trimEnd()}...` : message;
+
+  const plainText = [
+    `Jungle Life Sigiriya — Nature's Embrace`,
+    ``,
+    `Ayubowan ${guestName},`,
+    ``,
+    `Thank you for reaching out to Jungle Life Sigiriya. We have received your inquiry regarding "${topic}".`,
+    ``,
+    `Our Sigiriya concierge team personally replies within 2 hours (daily 7 AM – 10 PM IST).`,
+    `For urgent inquiries or immediate assistance, please message us on WhatsApp: ${whatsappDisplay} (${whatsappHref})`,
+    ``,
+    `Summary of your message:`,
+    `  Topic   : ${topic}`,
+    `  Message : ${trimmedQuote}`,
+    ``,
+    `Warm regards,`,
+    `Jungle Life Sigiriya Concierge`,
+    `${replyToEmail}`,
+  ].join('\n');
+
+  const formattedQuoteHtml = escapeHtml(trimmedQuote).replace(
+    /\r?\n/g,
+    '<br />'
+  );
+  const html = `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 580px; margin: 0 auto; background: #FAF8F5; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden;">
+            <div style="background: #1B362D; color: #F5F2EB; padding: 26px 30px;">
+              <h1 style="margin: 0; font-family: Georgia, serif; font-size: 24px; letter-spacing: 0.12em; text-transform: uppercase;">JUNGLE LIFE</h1>
+              <p style="margin: 4px 0 0; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: #C88A55;">Nature's Embrace &bull; Sigiriya, Sri Lanka</p>
+            </div>
+            <div style="padding: 28px 30px; color: #1B362D;">
+              <p style="margin: 0 0 12px; font-size: 16px; font-family: Georgia, serif;">Ayubowan <strong>${escapeHtml(guestName)}</strong>,</p>
+              <p style="margin: 0 0 16px; font-size: 14px; line-height: 1.65; color: #525B56;">
+                Thank you for contacting <strong>Jungle Life Sigiriya</strong>. We have received your inquiry regarding <strong style="color: #1B362D;">${escapeHtml(topic)}</strong> and our sanctuary host is reviewing your message.
+              </p>
+
+              <div style="background: #FFFFFF; border: 1px solid #E5DFD5; border-radius: 12px; padding: 16px 20px; margin-bottom: 20px;">
+                <p style="margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #8F5732;">Concierge Response Window</p>
+                <p style="margin: 0; font-size: 13px; line-height: 1.6; color: #1F2421;">
+                  Our concierge team replies within <strong>2 hours</strong> (daily <strong>7 AM – 10 PM IST</strong>).
+                </p>
+                <p style="margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: #525B56;">
+                  For urgent inquiries, reach us directly on WhatsApp at <a href="${escapeHtml(whatsappHref)}" style="color: #1B362D; font-weight: 700; text-decoration: none;">${escapeHtml(whatsappDisplay)}</a>.
+                </p>
+              </div>
+
+              <div style="background: #FFFFFF; border-left: 3px solid #1B362D; border-radius: 0 12px 12px 0; padding: 16px 20px; margin-bottom: 22px;">
+                <p style="margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B7280;">Your Submitted Message</p>
+                <p style="margin: 0 0 8px; font-size: 12px; font-weight: 600; color: #8F5732;">Topic: ${escapeHtml(topic)}</p>
+                <p style="margin: 0; font-size: 13.5px; line-height: 1.65; color: #525B56; font-style: italic;">&ldquo;${formattedQuoteHtml}&rdquo;</p>
+              </div>
+
+              <p style="margin: 0; font-size: 12px; color: #6B7280; line-height: 1.6;">
+                Warm regards,<br />
+                <strong style="color: #1B362D;">Jungle Life Sigiriya Concierge</strong><br />
+                <a href="mailto:${escapeHtml(replyToEmail)}" style="color: #8F5732; text-decoration: none;">${escapeHtml(replyToEmail)}</a>
+              </p>
+            </div>
+          </div>
+        `;
+
+  if (isResendConfigured()) {
+    try {
+      await sendViaResendApi({
+        from: env.smtpFrom,
+        to: guestEmail,
+        replyTo: replyToEmail,
+        subject,
+        text: plainText,
+        html,
+      });
+
+      return { deliveredVia: 'resend' };
+    } catch (err) {
+      console.error(
+        '[Jungle Life Concierge] Resend guest auto-reply email failed; falling back to console log:',
+        err
+      );
+    }
+  } else if (isSmtpConfigured()) {
+    try {
+      const transporter = getSmtpTransporter();
+      await transporter.sendMail({
+        from: env.smtpFrom,
+        to: guestEmail,
+        replyTo: replyToEmail,
+        subject,
+        text: plainText,
+        html,
+      });
+
+      return { deliveredVia: 'smtp' };
+    } catch (err) {
+      console.error(
+        '[Jungle Life Concierge] SMTP guest auto-reply email failed; falling back to console log:',
+        err
+      );
+    }
+  }
+
+  console.log('\n==============================================================');
+  console.log('[Jungle Life Concierge] GUEST INQUIRY AUTO-REPLY (CONSOLE)');
+  console.log(`  From     : ${env.smtpFrom}`);
+  console.log(`  To       : ${guestName} <${guestEmail}>`);
+  console.log(`  Reply-To : ${replyToEmail}`);
+  console.log(`  Subject  : ${subject}`);
+  console.log(`  Topic    : ${topic}`);
+  console.log('==============================================================\n');
+
+  return { deliveredVia: 'console' };
+};
+
 export const sendBookingConfirmationEmail = async (params: {
   toEmail: string;
   guestName: string;

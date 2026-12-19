@@ -1,6 +1,9 @@
 import { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env';
-import { sendGuestInquiryEmail } from '../services/emailService';
+import {
+  sendGuestInquiryAutoReplyEmail,
+  sendGuestInquiryEmail,
+} from '../services/emailService';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -58,13 +61,35 @@ export const submitGuestInquiry = async (
     const toEmail =
       env.inquiryReceiverEmail || 'info@junglelifesigiriya.com';
 
-    const delivery = await sendGuestInquiryEmail({
-      toEmail,
-      guestName: name,
-      guestEmail: email,
-      topic,
-      message,
-    });
+    const [inquiryResult, autoReplyResult] = await Promise.allSettled([
+      sendGuestInquiryEmail({
+        toEmail,
+        guestName: name,
+        guestEmail: email,
+        topic,
+        message,
+      }),
+      sendGuestInquiryAutoReplyEmail({
+        guestName: name,
+        guestEmail: email,
+        topic,
+        message,
+        replyToEmail: toEmail,
+      }),
+    ]);
+
+    if (inquiryResult.status === 'rejected') {
+      throw inquiryResult.reason;
+    }
+
+    if (autoReplyResult.status === 'rejected') {
+      console.error(
+        '[Jungle Life Concierge] Guest auto-reply email failed (non-blocking):',
+        autoReplyResult.reason
+      );
+    }
+
+    const delivery = inquiryResult.value;
 
     res.status(200).json({
       success: true,
@@ -72,6 +97,10 @@ export const submitGuestInquiry = async (
         'Thank you! Your inquiry has been sent to our Jungle Life concierge.',
       data: {
         deliveredVia: delivery.deliveredVia,
+        autoReplyDeliveredVia:
+          autoReplyResult.status === 'fulfilled'
+            ? autoReplyResult.value.deliveredVia
+            : null,
       },
     });
   } catch (error) {
