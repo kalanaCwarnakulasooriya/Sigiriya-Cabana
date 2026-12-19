@@ -198,7 +198,7 @@ export function AdminLayout() {
   );
 
   return (
-    <div className="flex min-h-screen bg-cream text-charcoal">
+    <div className="flex min-h-screen overflow-x-clip bg-cream text-charcoal">
       {/* Desktop Sticky Sidebar */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 bg-forest p-6 text-cream lg:block">
         {renderSidebarContent()}

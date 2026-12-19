@@ -154,28 +154,30 @@ export function AdminDashboardPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <span className="eyebrow-label">Property Overview</span>
-          <h1 className="mt-1 font-serif text-3xl font-medium text-forest sm:text-4xl">
-            Dashboard
-          </h1>
-          <p className="mt-1 text-sm text-charcoal-muted">
-            Live snapshot of Jungle Life — your 3-cabana sanctuary in Sigiriya.
-          </p>
-        </div>
+      <div className="sticky top-[65px] z-20 -mx-5 -mt-5 border-b border-[#E5DFD5]/80 bg-[#FAF8F5]/95 px-5 pb-4 pt-5 backdrop-blur-sm sm:-mx-8 sm:-mt-8 sm:px-8 sm:pb-5 sm:pt-6 lg:top-0 lg:-mx-10 lg:-mt-10 lg:px-10 lg:pb-5 lg:pt-7">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span className="eyebrow-label">Property Overview</span>
+            <h1 className="mt-1 font-serif text-3xl font-medium text-forest sm:text-4xl">
+              Dashboard
+            </h1>
+            <p className="mt-1 text-sm text-charcoal-muted">
+              Live snapshot of Jungle Life — your 3-cabana sanctuary in Sigiriya.
+            </p>
+          </div>
 
-        <button
-          type="button"
-          onClick={() => void loadData()}
-          disabled={isLoading}
-          className="btn-outline py-2 text-xs"
-        >
-          <RefreshCw
-            className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
-          />
-          Refresh
-        </button>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            disabled={isLoading}
+            className="btn-outline py-2 text-xs"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
+            />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Feedback Banners */}

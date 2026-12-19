@@ -193,16 +193,19 @@ export function AdminSettingsPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-8">
-      <div>
-        <span className="eyebrow-label">Configuration</span>
-        <h1 className="mt-1 font-serif text-3xl font-medium text-forest sm:text-4xl">
-          Site, Location &amp; Currency Settings
-        </h1>
-        <p className="mt-1 text-sm text-charcoal-muted">
-          Manage live USD-to-LKR rates, concierge contact, property location &amp;
-          Google Maps pin, check-in/out hours, social profiles, and homepage hero
-          content.
-        </p>
+      {/* Header */}
+      <div className="sticky top-[65px] z-20 -mx-5 -mt-5 border-b border-[#E5DFD5]/80 bg-[#FAF8F5]/95 px-5 pb-4 pt-5 backdrop-blur-sm sm:-mx-8 sm:-mt-8 sm:px-8 sm:pb-5 sm:pt-6 lg:top-0 lg:-mx-10 lg:-mt-10 lg:px-10 lg:pb-5 lg:pt-7">
+        <div>
+          <span className="eyebrow-label">Configuration</span>
+          <h1 className="mt-1 font-serif text-3xl font-medium text-forest sm:text-4xl">
+            Site, Location &amp; Currency Settings
+          </h1>
+          <p className="mt-1 text-sm text-charcoal-muted">
+            Manage live USD-to-LKR rates, concierge contact, property location &amp;
+            Google Maps pin, check-in/out hours, social profiles, and homepage hero
+            content.
+          </p>
+        </div>
       </div>
 
       {isLoading ? (
