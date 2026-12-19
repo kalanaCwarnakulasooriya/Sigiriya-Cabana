@@ -4,6 +4,7 @@ import type { AdminRole } from '../models';
 
 export interface EmailDeliveryResult {
   deliveredVia: 'resend' | 'smtp' | 'console';
+  messageId?: string;
 }
 
 const RESEND_API_URL = 'https://api.resend.com/emails';
@@ -37,7 +38,7 @@ const sendViaResendApi = async (params: {
   subject: string;
   text: string;
   html: string;
-}): Promise<void> => {
+}): Promise<{ id?: string }> => {
   const apiKey = getResendApiKey();
   if (!apiKey) {
     throw new Error('Resend API key is not configured.');
@@ -67,6 +68,9 @@ const sendViaResendApi = async (params: {
       }`
     );
   }
+
+  const data = (await response.json().catch(() => ({}))) as { id?: string };
+  return { id: data?.id };
 };
 
 const isSmtpConfigured = (): boolean =>
@@ -342,7 +346,7 @@ export const sendGuestInquiryEmail = async (params: {
 }): Promise<EmailDeliveryResult> => {
   const { toEmail, guestName, guestEmail, topic, message } = params;
   const recipientEmail =
-    toEmail?.trim() || env.inquiryReceiverEmail || 'info@junglelifesigiriya.com';
+    toEmail?.trim() || env.inquiryReceiverEmail || 'support@junglelifesigiriya.com';
   const subject = `[Jungle Life Sigiriya Inquiry] ${topic} — ${guestName}`;
   const submittedAt = new Date().toUTCString();
 
@@ -475,13 +479,13 @@ export const sendGuestInquiryAutoReplyEmail = async (params: {
     guestEmail,
     topic,
     message,
-    replyToEmail = env.inquiryReceiverEmail || 'info@junglelifesigiriya.com',
-    whatsappDisplay = '+94 77 123 4567',
+    replyToEmail = env.inquiryReceiverEmail || 'support@junglelifesigiriya.com',
+    whatsappDisplay = '+94 71 952 4213',
   } = params;
 
   const subject =
     'Thank you for contacting Jungle Life Sigiriya — Inquiry Received';
-  const whatsappDigits = whatsappDisplay.replace(/\D/g, '') || '94771234567';
+  const whatsappDigits = whatsappDisplay.replace(/\D/g, '') || '94719524213';
   const whatsappHref = `https://wa.me/${whatsappDigits}`;
   const trimmedQuote =
     message.length > 600 ? `${message.slice(0, 597).trimEnd()}...` : message;
@@ -597,10 +601,11 @@ export const sendGuestInquiryAutoReplyEmail = async (params: {
   return { deliveredVia: 'console' };
 };
 
-export const sendBookingConfirmationEmail = async (params: {
-  toEmail: string;
-  guestName: string;
+export interface BookingEmailParams {
   bookingId: string;
+  guestName: string;
+  guestEmail: string;
+  guestPhone: string;
   cabanaName: string;
   checkIn: string;
   checkOut: string;
@@ -611,9 +616,17 @@ export const sendBookingConfirmationEmail = async (params: {
   totalLKR: number;
   currency: 'USD' | 'LKR';
   transactionId: string;
-}): Promise<EmailDeliveryResult> => {
+  cardBrand?: string;
+  cardLast4?: string;
+  addOns?: { name: string; priceUSD: number; priceLKR: number; quantity: number }[];
+  notes?: string;
+}
+
+export const sendBookingConfirmationEmail = async (
+  params: BookingEmailParams
+): Promise<EmailDeliveryResult> => {
   const {
-    toEmail,
+    guestEmail: toEmail,
     guestName,
     bookingId,
     cabanaName,
@@ -626,13 +639,23 @@ export const sendBookingConfirmationEmail = async (params: {
     totalLKR,
     currency,
     transactionId,
+    cardBrand,
+    cardLast4,
   } = params;
 
   const bookingRef = `SC-${bookingId.slice(-6).toUpperCase()}`;
+  const usdFormatted = `$${Number(totalUSD).toFixed(2)} USD`;
+  const lkrFormatted = `LKR ${Math.round(totalLKR).toLocaleString('en-LK')}`;
   const amountDisplay =
     currency === 'LKR'
-      ? `LKR ${Math.round(totalLKR).toLocaleString('en-LK')}`
-      : `$${Number(totalUSD).toFixed(2)} USD`;
+      ? `${lkrFormatted} (${usdFormatted})`
+      : `${usdFormatted} (${lkrFormatted})`;
+  const paymentSummary =
+    cardBrand && cardLast4
+      ? `${cardBrand} •••• ${cardLast4}`
+      : cardBrand || 'Online Payment';
+  const supportEmail =
+    env.adminDefaultEmail || env.inquiryReceiverEmail || 'support@junglelifesigiriya.com';
 
   const subject = `Jungle Life Sigiriya — Booking Confirmed (${bookingRef})`;
 
@@ -645,7 +668,8 @@ export const sendBookingConfirmationEmail = async (params: {
     `Thank you for your payment! Your stay at Jungle Life Sigiriya is now confirmed.`,
     ``,
     `  Booking Reference : ${bookingRef}`,
-    `  Payment Reference : ${transactionId || 'PayHere Verified'}`,
+    `  Transaction ID    : ${transactionId || 'Verified'}`,
+    `  Payment Method    : ${paymentSummary}`,
     `  Cabana            : ${cabanaName}`,
     `  Check-in          : ${checkIn} (${checkInTime})`,
     `  Check-out         : ${checkOut} (${checkOutTime})`,
@@ -653,7 +677,7 @@ export const sendBookingConfirmationEmail = async (params: {
     `  Total Paid        : ${amountDisplay}`,
     ``,
     `We look forward to welcoming you to the tranquil forests of Sigiriya.`,
-    `For any pre-arrival requests, reply to this email or contact ${env.inquiryReceiverEmail}.`,
+    `For any pre-arrival requests, reply to this email or contact ${supportEmail}.`,
   ].join('\n');
 
   const html = `
@@ -668,7 +692,7 @@ export const sendBookingConfirmationEmail = async (params: {
               </div>
               <p style="margin: 0 0 12px; font-size: 15px;">Ayubowan <strong>${escapeHtml(guestName)}</strong>,</p>
               <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.6; color: #525B56;">
-                Thank you for completing your payment via PayHere. Your eco-luxury sanctuary dates are now locked and confirmed.
+                Thank you for completing your online payment. Your eco-luxury sanctuary dates at <strong>Jungle Life Sigiriya</strong> are now locked and confirmed.
               </p>
 
               <div style="background: #FFFFFF; border: 1px solid #E5DFD5; border-radius: 12px; padding: 18px 20px; margin-bottom: 20px;">
@@ -678,8 +702,12 @@ export const sendBookingConfirmationEmail = async (params: {
                     <td style="padding: 6px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: #1B362D;">${escapeHtml(bookingRef)}</td>
                   </tr>
                   <tr>
-                    <td style="padding: 6px 0; color: #6B7280;">PayHere Payment ID</td>
+                    <td style="padding: 6px 0; color: #6B7280;">Transaction ID</td>
                     <td style="padding: 6px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; color: #065F46;">${escapeHtml(transactionId || 'Verified')}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; color: #6B7280;">Payment Method</td>
+                    <td style="padding: 6px 0; font-weight: 600; color: #1B362D;">${escapeHtml(paymentSummary)}</td>
                   </tr>
                   <tr>
                     <td style="padding: 6px 0; color: #6B7280;">Cabana</td>
@@ -699,54 +727,66 @@ export const sendBookingConfirmationEmail = async (params: {
                   </tr>
                   <tr>
                     <td style="padding: 10px 0 4px; border-top: 1px solid #E5DFD5; color: #6B7280; font-weight: 600;">Total Paid</td>
-                    <td style="padding: 10px 0 4px; border-top: 1px solid #E5DFD5; font-size: 16px; font-weight: 700; color: #1B362D;">${escapeHtml(amountDisplay)}</td>
+                    <td style="padding: 10px 0 4px; border-top: 1px solid #E5DFD5; font-size: 15px; font-weight: 700; color: #1B362D;">${escapeHtml(amountDisplay)}</td>
                   </tr>
                 </table>
               </div>
 
               <p style="margin: 0; font-size: 12px; color: #6B7280; line-height: 1.55;">
-                If you have arrival notes, dietary preferences, or transfer requests, reply directly to this email or write to <a href="mailto:${escapeHtml(env.inquiryReceiverEmail)}" style="color: #8F5732; font-weight: 600; text-decoration: none;">${escapeHtml(env.inquiryReceiverEmail)}</a>.
+                If you have arrival notes, dietary preferences, or transfer requests, reply directly to this email or write to <a href="mailto:${escapeHtml(supportEmail)}" style="color: #8F5732; font-weight: 600; text-decoration: none;">${escapeHtml(supportEmail)}</a>.
               </p>
             </div>
           </div>
         `;
 
+  console.log(
+    `[Email] Sending guest booking confirmation (${bookingRef}) to ${toEmail}...`
+  );
+
   if (isResendConfigured()) {
     try {
-      await sendViaResendApi({
+      const resendRes = await sendViaResendApi({
         from: env.smtpFrom,
         to: toEmail,
-        replyTo: env.inquiryReceiverEmail,
+        replyTo: supportEmail,
         subject,
         text: plainText,
         html,
       });
 
-      return { deliveredVia: 'resend' };
+      console.log(
+        `[Email] Guest booking confirmation (${bookingRef}) sent via Resend to ${toEmail} (messageId: ${resendRes.id ?? 'n/a'})`
+      );
+      return { deliveredVia: 'resend', messageId: resendRes.id };
     } catch (err) {
       console.error(
-        '[Jungle Life Bookings] Resend confirmation email failed; falling back to console log:',
+        `[Email] Resend guest booking confirmation (${bookingRef}) failed for ${toEmail}:`,
         err
       );
+      throw err;
     }
   } else if (isSmtpConfigured()) {
     try {
       const transporter = getSmtpTransporter();
-      await transporter.sendMail({
+      const info = await transporter.sendMail({
         from: env.smtpFrom,
         to: toEmail,
-        replyTo: env.inquiryReceiverEmail,
+        replyTo: supportEmail,
         subject,
         text: plainText,
         html,
       });
 
-      return { deliveredVia: 'smtp' };
+      console.log(
+        `[Email] Guest booking confirmation (${bookingRef}) sent via SMTP to ${toEmail} (messageId: ${info.messageId ?? 'n/a'})`
+      );
+      return { deliveredVia: 'smtp', messageId: info.messageId };
     } catch (err) {
       console.error(
-        '[Jungle Life Bookings] SMTP confirmation email failed; falling back to console log:',
+        `[Email] SMTP guest booking confirmation (${bookingRef}) failed for ${toEmail}:`,
         err
       );
+      throw err;
     }
   }
 
@@ -758,6 +798,233 @@ export const sendBookingConfirmationEmail = async (params: {
   console.log(`  Cabana         : ${cabanaName}`);
   console.log(`  Dates          : ${checkIn} -> ${checkOut}`);
   console.log(`  Total Paid     : ${amountDisplay}`);
+  console.log('==============================================================\n');
+
+  return { deliveredVia: 'console' };
+};
+
+export const sendAdminNewBookingAlertEmail = async (
+  params: BookingEmailParams & { adminEmail?: string }
+): Promise<EmailDeliveryResult> => {
+  const {
+    adminEmail: explicitAdminEmail,
+    bookingId,
+    guestName,
+    guestEmail,
+    guestPhone,
+    cabanaName,
+    checkIn,
+    checkOut,
+    checkInTime,
+    checkOutTime,
+    guests,
+    totalUSD,
+    totalLKR,
+    currency,
+    transactionId,
+    cardBrand,
+    cardLast4,
+    addOns = [],
+    notes = '',
+  } = params;
+
+  const adminEmail = (
+    explicitAdminEmail ||
+    process.env.ADMIN_EMAIL ||
+    env.adminDefaultEmail ||
+    'support@junglelifesigiriya.com'
+  ).trim();
+
+  const bookingRef = `SC-${bookingId.slice(-6).toUpperCase()}`;
+  const usdFormatted = `$${Number(totalUSD).toFixed(2)} USD`;
+  const lkrFormatted = `LKR ${Math.round(totalLKR).toLocaleString('en-LK')}`;
+  const paymentSummary =
+    cardBrand && cardLast4
+      ? `${cardBrand} •••• ${cardLast4}`
+      : cardBrand || 'Online Payment';
+
+  const subject = `[Jungle Life Admin] New Paid Booking Confirmed — ${bookingRef} (${guestName})`;
+
+  const addOnsText =
+    addOns.length > 0
+      ? addOns.map((a) => `    - ${a.name} ($${a.priceUSD})`).join('\n')
+      : '    None';
+
+  const plainText = [
+    `Jungle Life Sigiriya — New Paid Booking Alert`,
+    ``,
+    `A new online booking has been paid and confirmed:`,
+    ``,
+    `  Booking Reference : ${bookingRef}`,
+    `  Status            : Confirmed (Paid)`,
+    `  Transaction ID    : ${transactionId || 'Verified'}`,
+    `  Payment Method    : ${paymentSummary} (Billed in ${currency})`,
+    `  Total Paid        : ${usdFormatted} / ${lkrFormatted}`,
+    ``,
+    `  Guest Name        : ${guestName}`,
+    `  Guest Email       : ${guestEmail}`,
+    `  Guest Phone       : ${guestPhone}`,
+    ``,
+    `  Cabana            : ${cabanaName}`,
+    `  Check-in          : ${checkIn} (${checkInTime})`,
+    `  Check-out         : ${checkOut} (${checkOutTime})`,
+    `  Guests            : ${guests} ${guests === 1 ? 'Guest' : 'Guests'}`,
+    `  Add-ons           :`,
+    addOnsText,
+    ...(notes.trim() ? [`  Guest Notes       : ${notes.trim()}`] : []),
+    ``,
+    `Reply directly to this email to message ${guestName} (${guestEmail}).`,
+  ].join('\n');
+
+  const addOnsHtml =
+    addOns.length > 0
+      ? addOns
+          .map(
+            (a) =>
+              `<li style="margin: 2px 0;">${escapeHtml(a.name)} ($${Number(a.priceUSD).toFixed(2)})</li>`
+          )
+          .join('')
+      : '<li style="margin: 2px 0; color: #6B7280;">None selected</li>';
+
+  const html = `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #FAF8F5; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden;">
+            <div style="background: #1B362D; color: #F5F2EB; padding: 24px 30px;">
+              <h1 style="margin: 0; font-family: Georgia, serif; font-size: 22px; letter-spacing: 0.12em; text-transform: uppercase;">JUNGLE LIFE</h1>
+              <p style="margin: 4px 0 0; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: #C88A55;">New Paid Reservation Alert &bull; Admin Notice</p>
+            </div>
+            <div style="padding: 26px 30px; color: #1B362D;">
+              <div style="display: inline-block; padding: 5px 12px; border-radius: 999px; background: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 16px;">
+                Paid &amp; Confirmed &bull; ${escapeHtml(bookingRef)}
+              </div>
+
+              <div style="background: #FFFFFF; border: 1px solid #E5DFD5; border-radius: 12px; padding: 18px 20px; margin-bottom: 16px;">
+                <p style="margin: 0 0 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #8F5732;">Guest Details</p>
+                <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                  <tr>
+                    <td style="padding: 5px 0; color: #6B7280; width: 38%;">Guest Name</td>
+                    <td style="padding: 5px 0; font-weight: 600; color: #1B362D;">${escapeHtml(guestName)}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 5px 0; color: #6B7280;">Guest Email</td>
+                    <td style="padding: 5px 0;"><a href="mailto:${escapeHtml(guestEmail)}" style="color: #8F5732; font-weight: 600; text-decoration: none;">${escapeHtml(guestEmail)}</a></td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 5px 0; color: #6B7280;">Phone / WhatsApp</td>
+                    <td style="padding: 5px 0; font-weight: 600; color: #1B362D;">${escapeHtml(guestPhone)}</td>
+                  </tr>
+                </table>
+              </div>
+
+              <div style="background: #FFFFFF; border: 1px solid #E5DFD5; border-radius: 12px; padding: 18px 20px; margin-bottom: 16px;">
+                <p style="margin: 0 0 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #8F5732;">Reservation &amp; Payment</p>
+                <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                  <tr>
+                    <td style="padding: 5px 0; color: #6B7280; width: 38%;">Cabana</td>
+                    <td style="padding: 5px 0; font-weight: 600; color: #1B362D;">${escapeHtml(cabanaName)}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 5px 0; color: #6B7280;">Check-in</td>
+                    <td style="padding: 5px 0; font-weight: 600; color: #1B362D;">${escapeHtml(checkIn)} <span style="font-weight: 400; color: #6B7280;">(${escapeHtml(checkInTime)})</span></td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 5px 0; color: #6B7280;">Check-out</td>
+                    <td style="padding: 5px 0; font-weight: 600; color: #1B362D;">${escapeHtml(checkOut)} <span style="font-weight: 400; color: #6B7280;">(${escapeHtml(checkOutTime)})</span></td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 5px 0; color: #6B7280;">Guests</td>
+                    <td style="padding: 5px 0; font-weight: 600; color: #1B362D;">${guests} ${guests === 1 ? 'Guest' : 'Guests'}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 5px 0; color: #6B7280;">Transaction ID</td>
+                    <td style="padding: 5px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; color: #065F46;">${escapeHtml(transactionId || 'Verified')}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 5px 0; color: #6B7280;">Payment Method</td>
+                    <td style="padding: 5px 0; font-weight: 600; color: #1B362D;">${escapeHtml(paymentSummary)} (${escapeHtml(currency)})</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 10px 0 4px; border-top: 1px solid #E5DFD5; color: #6B7280; font-weight: 600;">Total Paid</td>
+                    <td style="padding: 10px 0 4px; border-top: 1px solid #E5DFD5; font-size: 15px; font-weight: 700; color: #1B362D;">${escapeHtml(usdFormatted)} &middot; ${escapeHtml(lkrFormatted)}</td>
+                  </tr>
+                </table>
+                <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #E5DFD5; font-size: 12.5px;">
+                  <strong style="color: #6B7280;">Add-ons:</strong>
+                  <ul style="margin: 4px 0 0; padding-left: 18px; color: #1B362D;">${addOnsHtml}</ul>
+                </div>
+                ${
+                  notes.trim()
+                    ? `<div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #E5DFD5; font-size: 12.5px;"><strong style="color: #6B7280;">Guest Notes:</strong><p style="margin: 4px 0 0; color: #1F2421;">${escapeHtml(notes.trim()).replace(/\r?\n/g, '<br />')}</p></div>`
+                    : ''
+                }
+              </div>
+
+              <p style="margin: 0; font-size: 12px; color: #6B7280; line-height: 1.5;">
+                Reply directly to this email to contact <strong>${escapeHtml(guestName)}</strong>.
+              </p>
+            </div>
+          </div>
+        `;
+
+  console.log(
+    `[Email] Sending admin new booking alert (${bookingRef}) to ${adminEmail}...`
+  );
+
+  if (isResendConfigured()) {
+    try {
+      const resendRes = await sendViaResendApi({
+        from: env.smtpFrom,
+        to: adminEmail,
+        replyTo: guestEmail || undefined,
+        subject,
+        text: plainText,
+        html,
+      });
+
+      console.log(
+        `[Email] Admin new booking alert (${bookingRef}) sent via Resend to ${adminEmail} (messageId: ${resendRes.id ?? 'n/a'})`
+      );
+      return { deliveredVia: 'resend', messageId: resendRes.id };
+    } catch (err) {
+      console.error(
+        `[Email] Resend admin new booking alert (${bookingRef}) failed for ${adminEmail}:`,
+        err
+      );
+      throw err;
+    }
+  } else if (isSmtpConfigured()) {
+    try {
+      const transporter = getSmtpTransporter();
+      const info = await transporter.sendMail({
+        from: env.smtpFrom,
+        to: adminEmail,
+        replyTo: guestEmail || undefined,
+        subject,
+        text: plainText,
+        html,
+      });
+
+      console.log(
+        `[Email] Admin new booking alert (${bookingRef}) sent via SMTP to ${adminEmail} (messageId: ${info.messageId ?? 'n/a'})`
+      );
+      return { deliveredVia: 'smtp', messageId: info.messageId };
+    } catch (err) {
+      console.error(
+        `[Email] SMTP admin new booking alert (${bookingRef}) failed for ${adminEmail}:`,
+        err
+      );
+      throw err;
+    }
+  }
+
+  console.log('\n==============================================================');
+  console.log('[Jungle Life Admin] NEW PAID BOOKING ALERT (CONSOLE)');
+  console.log(`  To             : ${adminEmail}`);
+  console.log(`  Booking Ref    : ${bookingRef}`);
+  console.log(`  Guest          : ${guestName} <${guestEmail}> (${guestPhone})`);
+  console.log(`  Transaction ID : ${transactionId}`);
+  console.log(`  Cabana         : ${cabanaName}`);
+  console.log(`  Dates          : ${checkIn} -> ${checkOut}`);
+  console.log(`  Total Paid     : ${usdFormatted} / ${lkrFormatted}`);
   console.log('==============================================================\n');
 
   return { deliveredVia: 'console' };

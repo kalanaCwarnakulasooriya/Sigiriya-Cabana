@@ -52,10 +52,10 @@ export const DEFAULT_HERO_SUBTITLE =
 
 export const DEFAULT_SETTINGS: ISettings = {
   usdToLkrRate: 300,
-  whatsappNumber: '+94771234567',
-  whatsappReservations: '+94771234567',
-  whatsappHelp: '+94771234567',
-  whatsappGulf: '+94771234567',
+  whatsappNumber: '+94 71 952 4213',
+  whatsappReservations: '+94 71 952 4213',
+  whatsappHelp: '+94 71 952 4213',
+  whatsappGulf: '+965 504 29972',
   contactEmail: 'info@junglelifesigiriya.com',
   heroTitle: DEFAULT_HERO_TITLE,
   heroSubtitle: DEFAULT_HERO_SUBTITLE,

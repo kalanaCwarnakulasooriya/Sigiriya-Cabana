@@ -56,10 +56,9 @@ export const submitGuestInquiry = async (
       return;
     }
 
-    // Always route customer website inquiries exclusively to the dedicated inquiry inbox (info@),
-    // never to the outgoing SMTP/admin support address (support@).
+    // Route customer website inquiries to the configured inquiry/support inbox
     const toEmail =
-      env.inquiryReceiverEmail || 'info@junglelifesigiriya.com';
+      env.inquiryReceiverEmail || 'support@junglelifesigiriya.com';
 
     const [inquiryResult, autoReplyResult] = await Promise.allSettled([
       sendGuestInquiryEmail({

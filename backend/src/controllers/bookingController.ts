@@ -15,7 +15,12 @@ import {
   PaymentStatus,
   Settings,
 } from '../models';
-import { sendBookingConfirmationEmail } from '../services/emailService';
+import { env } from '../config/env';
+import {
+  sendAdminNewBookingAlertEmail,
+  sendBookingConfirmationEmail,
+  type BookingEmailParams,
+} from '../services/emailService';
 import {
   generatePayHereCheckoutPayload,
   isPayHereActive,
@@ -39,6 +44,60 @@ import {
   getTimingFees,
   normalizeAddOns,
 } from '../utils/pricingUtils';
+
+const dispatchPaidBookingEmails = async (
+  emailParams: BookingEmailParams,
+  source: 'sandbox' | 'payhere'
+): Promise<void> => {
+  const bookingRef = `SC-${emailParams.bookingId.slice(-6).toUpperCase()}`;
+  const adminEmail = (
+    process.env.ADMIN_EMAIL ||
+    env.adminDefaultEmail ||
+    'support@junglelifesigiriya.com'
+  ).trim();
+
+  console.log(
+    `[Booking Emails] Dispatching Paid/Confirmed notifications (${source}) for ${bookingRef} -> guest: ${emailParams.guestEmail || '(none)'}, admin: ${adminEmail}`
+  );
+
+  const guestTask = emailParams.guestEmail
+    ? sendBookingConfirmationEmail(emailParams)
+    : Promise.resolve(null);
+
+  const adminTask = sendAdminNewBookingAlertEmail({
+    ...emailParams,
+    adminEmail,
+  });
+
+  const [guestResult, adminResult] = await Promise.allSettled([
+    guestTask,
+    adminTask,
+  ]);
+
+  if (guestResult.status === 'fulfilled') {
+    if (guestResult.value) {
+      console.log(
+        `[Booking Emails] Guest confirmation (${bookingRef}) delivered via ${guestResult.value.deliveredVia} (messageId: ${guestResult.value.messageId ?? 'n/a'})`
+      );
+    }
+  } else {
+    console.error(
+      `[Booking Emails] Guest confirmation (${bookingRef}) FAILED:`,
+      guestResult.reason
+    );
+  }
+
+  if (adminResult.status === 'fulfilled') {
+    console.log(
+      `[Booking Emails] Admin alert (${bookingRef}) delivered via ${adminResult.value.deliveredVia} (messageId: ${adminResult.value.messageId ?? 'n/a'})`
+    );
+  } else {
+    console.error(
+      `[Booking Emails] Admin alert (${bookingRef}) FAILED:`,
+      adminResult.reason
+    );
+  }
+};
 
 const ACTIVE_BOOKING_STATUSES: BookingStatus[] = ['Pending', 'Confirmed'];
 
@@ -339,6 +398,32 @@ export const createBooking = asyncHandler(
 
     const populated = await booking.populate('cabanaId', 'name slug status');
 
+    if (paymentStatus === 'paid' && bookingStatus === 'Confirmed') {
+      await dispatchPaidBookingEmails(
+        {
+          bookingId: String(booking._id),
+          guestName: booking.guestName,
+          guestEmail: booking.guestEmail,
+          guestPhone: booking.guestPhone,
+          cabanaName: cabana.name,
+          checkIn: formatDateOnlyUtc(booking.checkIn),
+          checkOut: formatDateOnlyUtc(booking.checkOut),
+          checkInTime: booking.checkInTime || DEFAULT_CHECK_IN_TIME,
+          checkOutTime: booking.checkOutTime || DEFAULT_CHECK_OUT_TIME,
+          guests: (booking.adults || 1) + (booking.children || 0),
+          totalUSD: booking.totalUSD,
+          totalLKR: booking.totalLKR,
+          currency: booking.currency,
+          transactionId: booking.transactionId,
+          cardBrand: booking.cardBrand,
+          cardLast4: booking.cardLast4,
+          addOns: booking.addOns,
+          notes: booking.notes,
+        },
+        'sandbox'
+      );
+    }
+
     res.status(201).json({
       success: true,
       message: usePayHereCheckout
@@ -442,7 +527,7 @@ export const handlePayHereNotify = asyncHandler(
         `[PayHere Webhook] Booking ${orderId} confirmed & marked paid (payment_id: ${paymentId})`
       );
 
-      if (!wasAlreadyPaid && booking.guestEmail) {
+      if (!wasAlreadyPaid) {
         const cabanaName =
           booking.cabanaId &&
           typeof booking.cabanaId === 'object' &&
@@ -450,11 +535,12 @@ export const handlePayHereNotify = asyncHandler(
             ? String((booking.cabanaId as { name?: string }).name || 'Jungle Life Cabana')
             : 'Jungle Life Cabana';
 
-        try {
-          await sendBookingConfirmationEmail({
-            toEmail: booking.guestEmail,
-            guestName: booking.guestName,
+        await dispatchPaidBookingEmails(
+          {
             bookingId: String(booking._id),
+            guestName: booking.guestName,
+            guestEmail: booking.guestEmail,
+            guestPhone: booking.guestPhone,
             cabanaName,
             checkIn: formatDateOnlyUtc(booking.checkIn),
             checkOut: formatDateOnlyUtc(booking.checkOut),
@@ -465,13 +551,13 @@ export const handlePayHereNotify = asyncHandler(
             totalLKR: booking.totalLKR,
             currency: booking.currency,
             transactionId: booking.transactionId || paymentId,
-          });
-        } catch (emailErr) {
-          console.error(
-            `[PayHere Webhook] Failed to send booking confirmation email for ${orderId}:`,
-            emailErr
-          );
-        }
+            cardBrand: booking.cardBrand,
+            cardLast4: booking.cardLast4,
+            addOns: booking.addOns,
+            notes: booking.notes,
+          },
+          'payhere'
+        );
       }
     } else if (statusCode === '-1' || statusCode === '-2') {
       if (booking.paymentStatus !== 'paid') {

@@ -68,10 +68,13 @@ export const env = {
     'https://jungle-life-api.onrender.com/api/bookings/payment/notify'
   ).trim(),
   stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
-  adminDefaultEmail:
-    process.env.ADMIN_EMAIL || 'support@junglelifesigiriya.com',
+  adminDefaultEmail: (
+    process.env.ADMIN_EMAIL || 'support@junglelifesigiriya.com'
+  ).trim(),
   inquiryReceiverEmail: (
-    process.env.INQUIRY_RECEIVER_EMAIL || 'info@junglelifesigiriya.com'
+    process.env.INQUIRY_RECEIVER_EMAIL ||
+    process.env.ADMIN_EMAIL ||
+    'support@junglelifesigiriya.com'
   ).trim(),
   smtpHost: process.env.SMTP_HOST || '',
   smtpPort: parsePort(process.env.SMTP_PORT, 587),

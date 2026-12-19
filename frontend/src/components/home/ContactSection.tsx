@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
   CheckCircle2,
@@ -20,6 +20,9 @@ import {
   type LuxurySelectOption,
 } from '@/components/LuxurySelect';
 import { buildWhatsAppUrl } from '@/utils/resortHelpers';
+
+const PRIMARY_WHATSAPP_DISPLAY = '+94 71 952 4213';
+const OTHER_TOPIC_VALUE = 'Other';
 
 const INQUIRY_TOPIC_OPTIONS: readonly LuxurySelectOption<string>[] = [
   {
@@ -42,6 +45,10 @@ const INQUIRY_TOPIC_OPTIONS: readonly LuxurySelectOption<string>[] = [
     value: 'Extended Forest Retreat Stay',
     label: 'Extended Forest Retreat Stay',
   },
+  {
+    value: OTHER_TOPIC_VALUE,
+    label: 'Other',
+  },
 ];
 
 export function ContactSection() {
@@ -49,10 +56,13 @@ export function ContactSection() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [topic, setTopic] = useState('Cabana Availability & Rates');
+  const [customTopic, setCustomTopic] = useState('');
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const isOtherTopic = topic === OTHER_TOPIC_VALUE;
 
   const mapCoordinates = settings.mapCoordinates?.trim() || '';
   const mapEmbedUrl = mapCoordinates
@@ -67,6 +77,12 @@ export function ContactSection() {
     e.preventDefault();
     if (isSubmitting) return;
 
+    const resolvedTopic = isOtherTopic ? customTopic.trim() : topic;
+    if (isOtherTopic && resolvedTopic.length < 2) {
+      setSubmitError('Please specify your inquiry topic.');
+      return;
+    }
+
     setSubmitError(null);
     setSuccessMessage(null);
     setIsSubmitting(true);
@@ -75,13 +91,14 @@ export function ContactSection() {
       const result = await submitGuestInquiry({
         name: name.trim(),
         email: email.trim(),
-        topic,
+        topic: resolvedTopic,
         message: message.trim(),
       });
 
       setSuccessMessage(result.message);
       setName('');
       setEmail('');
+      setCustomTopic('');
       setMessage('');
     } catch (error) {
       setSubmitError(
@@ -96,7 +113,7 @@ export function ContactSection() {
   };
 
   const directWhatsAppUrl = buildWhatsAppUrl(
-    settings.whatsappNumber,
+    PRIMARY_WHATSAPP_DISPLAY,
     'Ayubowan! I have a question regarding Jungle Life in Sigiriya.'
   );
 
@@ -206,7 +223,7 @@ export function ContactSection() {
                   Phone / WhatsApp
                 </h3>
                 <p className="mt-1 text-xs font-medium text-charcoal-muted">
-                  {settings.whatsappNumber}
+                  {PRIMARY_WHATSAPP_DISPLAY}
                 </p>
                 <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-terracotta-600">
                   <Clock className="h-3 w-3" />
@@ -293,8 +310,46 @@ export function ContactSection() {
                 variant="field"
                 value={topic}
                 options={INQUIRY_TOPIC_OPTIONS}
-                onChange={setTopic}
+                onChange={(nextTopic) => {
+                  setTopic(nextTopic);
+                  if (nextTopic !== OTHER_TOPIC_VALUE) {
+                    setCustomTopic('');
+                  }
+                  if (submitError) setSubmitError(null);
+                }}
               />
+
+              <AnimatePresence initial={false}>
+                {isOtherTopic && (
+                  <motion.div
+                    key="custom-topic-field"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2, ease: 'easeOut' }}
+                    className="overflow-hidden"
+                  >
+                    <label className="block pt-0.5">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">
+                        Specify Your Topic
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={160}
+                        value={customTopic}
+                        onChange={(e) => {
+                          setCustomTopic(e.target.value);
+                          if (submitError) setSubmitError(null);
+                        }}
+                        placeholder="Please specify your inquiry topic"
+                        className="mt-1 w-full rounded-xl border border-forest/15 bg-cream px-3.5 py-2.5 text-sm text-forest focus:border-terracotta focus:bg-white focus:outline-none"
+                      />
+                    </label>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               <label className="block">
                 <span className="text-xs font-semibold uppercase tracking-wider text-forest/80">

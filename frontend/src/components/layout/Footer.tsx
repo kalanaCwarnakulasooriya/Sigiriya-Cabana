@@ -2,14 +2,13 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Clock,
   Facebook,
-  Instagram,
   Leaf,
-  Lock,
   Mail,
   MapPin,
   MessageCircle,
   ShieldCheck,
   Sparkles,
+  Youtube,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/common/BrandLogo';
 import { useCurrency } from '@/context/CurrencyContext';
@@ -24,73 +23,84 @@ const QUICK_LINKS = [
   { label: 'Contact & Location', sectionId: 'contact' },
 ];
 
+const CONCIERGE_CONTACTS = {
+  reservationsPhone: '+94 71 952 4213',
+  supportPhone: '+94 71 952 4213',
+  gulfPhone: '+965 504 29972',
+  supportEmail: 'support@junglelifesigiriya.com',
+} as const;
+
+// Update facebookUrl / youtubeUrl here with your official social page URLs
+const SOCIAL_LINKS_CONFIG = {
+  whatsappUrl: 'https://wa.me/94719524213',
+  facebookUrl: '#',
+  youtubeUrl: '#',
+} as const;
+
+const APP_VERSION = 'v1.0.0';
+
 export function Footer() {
   const { settings } = useSettings();
   const { usdToLkrRate } = useCurrency();
   const location = useLocation();
   const navigate = useNavigate();
 
-  const whatsappReservations =
-    settings.whatsappReservations?.trim() || settings.whatsappNumber?.trim() || '';
-  const whatsappHelp =
-    settings.whatsappHelp?.trim() || settings.whatsappNumber?.trim() || '';
-  const whatsappGulf =
-    settings.whatsappGulf?.trim() || settings.whatsappNumber?.trim() || '';
-
   const conciergeLines = [
     {
       id: 'reservations',
       label: 'Reservations & Info',
-      number: whatsappReservations,
-      href: whatsappReservations
-        ? buildWhatsAppUrl(
-            whatsappReservations,
-            'Ayubowan Jungle Life! I would like to inquire about cabana reservations and availability in Sigiriya.'
-          )
-        : '',
+      number: CONCIERGE_CONTACTS.reservationsPhone,
+      href: buildWhatsAppUrl(
+        CONCIERGE_CONTACTS.reservationsPhone,
+        'Ayubowan Jungle Life! I would like to inquire about cabana reservations and availability in Sigiriya.'
+      ),
     },
     {
       id: 'help',
       label: 'Guest Help & Support',
-      number: whatsappHelp,
-      href: whatsappHelp
-        ? buildWhatsAppUrl(
-            whatsappHelp,
-            'Hello Jungle Life Guest Support! I need assistance with my stay or booking in Sigiriya.'
-          )
-        : '',
+      number: CONCIERGE_CONTACTS.supportPhone,
+      href: buildWhatsAppUrl(
+        CONCIERGE_CONTACTS.supportPhone,
+        'Hello Jungle Life Guest Support! I need assistance with my stay or booking in Sigiriya.'
+      ),
     },
     {
       id: 'gulf',
       label: 'Gulf & Middle East Inquiries',
-      number: whatsappGulf,
-      href: whatsappGulf
-        ? buildWhatsAppUrl(
-            whatsappGulf,
-            'Marhaba & Ayubowan Jungle Life! I am inquiring from the Gulf / Middle East regarding a stay at Jungle Life in Sigiriya.'
-          )
-        : '',
+      number: CONCIERGE_CONTACTS.gulfPhone,
+      href: buildWhatsAppUrl(
+        CONCIERGE_CONTACTS.gulfPhone,
+        'Marhaba & Ayubowan Jungle Life! I am inquiring from the Gulf / Middle East regarding a stay at Jungle Life in Sigiriya.'
+      ),
     },
-  ].filter((line) => Boolean(line.number && line.href));
+  ];
 
-  const primaryWhatsappUrl = conciergeLines[0]?.href || '';
-  const instagramUrl = settings.instagramUrl?.trim() || '';
-  const facebookUrl = settings.facebookUrl?.trim() || '';
+  const facebookUrl =
+    settings.facebookUrl?.trim() || SOCIAL_LINKS_CONFIG.facebookUrl;
   const propertyAddress = settings.propertyAddress?.trim() || '';
   const mapPinUrl = settings.mapPinUrl?.trim() || '';
   const checkInTime = settings.checkInTime?.trim() || '';
   const checkOutTime = settings.checkOutTime?.trim() || '';
 
   const socialLinks = [
-    ...(instagramUrl
-      ? [{ label: 'Instagram', href: instagramUrl, Icon: Instagram }]
-      : []),
-    ...(facebookUrl
-      ? [{ label: 'Facebook', href: facebookUrl, Icon: Facebook }]
-      : []),
-    ...(primaryWhatsappUrl
-      ? [{ label: 'WhatsApp', href: primaryWhatsappUrl, Icon: MessageCircle }]
-      : []),
+    {
+      label: 'WhatsApp',
+      href: SOCIAL_LINKS_CONFIG.whatsappUrl,
+      Icon: MessageCircle,
+      isExternal: true,
+    },
+    {
+      label: 'Facebook',
+      href: facebookUrl,
+      Icon: Facebook,
+      isExternal: facebookUrl !== '#',
+    },
+    {
+      label: 'YouTube',
+      href: SOCIAL_LINKS_CONFIG.youtubeUrl,
+      Icon: Youtube,
+      isExternal: SOCIAL_LINKS_CONFIG.youtubeUrl !== '#',
+    },
   ];
 
   const handleSectionLink = (sectionId: string) => {
@@ -128,23 +138,24 @@ export function Footer() {
               Eco-Conscious Timber &amp; Zero Single-Use Plastic
             </div>
 
-            {socialLinks.length > 0 && (
-              <div className="mt-4 flex items-center gap-2">
-                {socialLinks.map(({ label, href, Icon }) => (
-                  <a
-                    key={label}
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Jungle Life on ${label}`}
-                    title={label}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-cream/75 transition-colors hover:border-[#C88A55]/60 hover:bg-[#C88A55]/15 hover:text-[#C88A55]"
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                  </a>
-                ))}
-              </div>
-            )}
+            <div className="mt-4 flex items-center gap-2.5">
+              {socialLinks.map(({ label, href, Icon, isExternal }) => (
+                <a
+                  key={label}
+                  href={href}
+                  target={isExternal ? '_blank' : undefined}
+                  rel={isExternal ? 'noopener noreferrer' : undefined}
+                  onClick={
+                    !isExternal ? (e) => e.preventDefault() : undefined
+                  }
+                  aria-label={`Jungle Life on ${label}`}
+                  title={label}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-cream/75 transition-colors hover:border-[#C88A55]/60 hover:bg-[#C88A55]/15 hover:text-[#C88A55]"
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </a>
+              ))}
+            </div>
           </div>
 
           {/* Column 2: Quick Links */}
@@ -193,8 +204,8 @@ export function Footer() {
               <li className="flex items-start gap-2.5">
                 <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-terracotta-300" />
                 <span>
-                  Direct USD/LKR rates &bull; Complimentary morning Ceylon bed
-                  tea &amp; free parking
+                  Direct USD/LKR rates. Complimentary morning Ceylon bed tea
+                  &amp; free parking
                 </span>
               </li>
             </ul>
@@ -228,11 +239,13 @@ export function Footer() {
               ))}
               <li className="pt-0.5">
                 <a
-                  href={`mailto:${settings.contactEmail}`}
+                  href={`mailto:${CONCIERGE_CONTACTS.supportEmail}`}
                   className="inline-flex items-center gap-2.5 text-xs text-cream/80 transition-colors hover:text-gold-light"
                 >
                   <Mail className="h-3.5 w-3.5 shrink-0 text-terracotta-300" />
-                  <span className="break-all">{settings.contactEmail}</span>
+                  <span className="break-all">
+                    {CONCIERGE_CONTACTS.supportEmail}
+                  </span>
                 </a>
               </li>
             </ul>
@@ -280,7 +293,8 @@ export function Footer() {
         {/* Sleek Compact Bottom Bar */}
         <div className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-4 text-center text-xs text-cream/60 lg:flex-row lg:text-left">
           <p className="shrink-0">
-            &copy; {new Date().getFullYear()} Jungle Life. All rights reserved.
+            &copy; {new Date().getFullYear()} Jungle Life. All rights reserved.{' '}
+            <span className="text-cream/45">&middot; {APP_VERSION}</span>
           </p>
 
           <p className="text-stone-400 transition-colors hover:text-[#C88A55]">
@@ -291,13 +305,6 @@ export function Footer() {
             <span className="whitespace-nowrap">
               Live Rate: 1 USD = Rs. {usdToLkrRate.toFixed(2)}
             </span>
-            <Link
-              to="/admin/login"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-cream/60 transition-colors hover:text-gold-light"
-            >
-              <Lock className="h-3 w-3" />
-              Admin Portal
-            </Link>
           </div>
         </div>
       </div>
