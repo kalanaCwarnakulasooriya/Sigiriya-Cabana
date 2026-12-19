@@ -50,12 +50,15 @@ interface FirstLoginSetupPayload extends JwtPayload {
   type: 'first_login_setup';
 }
 
-const getBaseCookieOptions = (): CookieOptions => ({
-  httpOnly: true,
-  sameSite: 'strict',
-  secure: env.isProd,
-  path: '/',
-});
+const getBaseCookieOptions = (): CookieOptions => {
+  const isProduction = process.env.NODE_ENV === 'production';
+  return {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? 'none' : 'lax',
+    path: '/',
+  };
+};
 
 const setAuthCookies = (
   res: Response,

@@ -7,10 +7,15 @@ import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import apiRoutes from './routes';
 
+const EXPLICIT_ALLOWED_ORIGINS = [
+  'https://junglelifesigiriya.com',
+  'https://www.junglelifesigiriya.com',
+];
+
 export const createApp = (): Application => {
   const app = express();
 
-  // Trust first proxy so req.ip & secure cookies work cleanly behind reverse proxies
+  // Trust first proxy so req.ip & secure cookies work cleanly behind reverse proxies (e.g. Render)
   app.set('trust proxy', 1);
 
   // Security headers (allow cross-origin loading of static /uploads images)
@@ -19,6 +24,11 @@ export const createApp = (): Application => {
       crossOriginResourcePolicy: { policy: 'cross-origin' },
     })
   );
+
+  const allowedOrigins = new Set([
+    ...env.corsOrigins.map((origin) => origin.replace(/\/+$/, '')),
+    ...EXPLICIT_ALLOWED_ORIGINS,
+  ]);
 
   // Explicit CORS origins with credentials enabled for HttpOnly cookie authentication
   app.use(
@@ -29,7 +39,7 @@ export const createApp = (): Application => {
           callback(null, true);
           return;
         }
-        if (env.corsOrigins.includes(origin)) {
+        if (allowedOrigins.has(origin)) {
           callback(null, true);
           return;
         }
