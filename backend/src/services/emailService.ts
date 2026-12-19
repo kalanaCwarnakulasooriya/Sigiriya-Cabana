@@ -33,7 +33,7 @@ const isResendConfigured = (): boolean => Boolean(getResendApiKey());
 
 const sendViaResendApi = async (params: {
   from: string;
-  to: string;
+  to: string | string[];
   replyTo?: string;
   subject: string;
   text: string;
@@ -44,6 +44,14 @@ const sendViaResendApi = async (params: {
     throw new Error('Resend API key is not configured.');
   }
 
+  const recipients = (Array.isArray(params.to) ? params.to : [params.to])
+    .map((addr) => addr.trim())
+    .filter(Boolean);
+
+  if (recipients.length === 0) {
+    throw new Error('At least one recipient email address is required.');
+  }
+
   const response = await fetch(RESEND_API_URL, {
     method: 'POST',
     headers: {
@@ -52,7 +60,7 @@ const sendViaResendApi = async (params: {
     },
     body: JSON.stringify({
       from: params.from,
-      to: [params.to],
+      to: recipients,
       ...(params.replyTo ? { reply_to: params.replyTo } : {}),
       subject: params.subject,
       text: params.text,
@@ -803,8 +811,34 @@ export const sendBookingConfirmationEmail = async (
   return { deliveredVia: 'console' };
 };
 
+export const DEFAULT_ADMIN_BOOKING_ALERT_EMAILS: readonly string[] = [
+  'support@junglelifesigiriya.com',
+  'reservations@junglelifesigiriya.com',
+];
+
+export const resolveAdminAlertRecipients = (
+  input?: string | string[]
+): string[] => {
+  if (Array.isArray(input)) {
+    const cleaned = input.map((addr) => addr.trim()).filter(Boolean);
+    if (cleaned.length > 0) {
+      return cleaned;
+    }
+  } else if (typeof input === 'string' && input.trim()) {
+    const cleaned = input
+      .split(',')
+      .map((addr) => addr.trim())
+      .filter(Boolean);
+    if (cleaned.length > 0) {
+      return cleaned;
+    }
+  }
+
+  return [...DEFAULT_ADMIN_BOOKING_ALERT_EMAILS];
+};
+
 export const sendAdminNewBookingAlertEmail = async (
-  params: BookingEmailParams & { adminEmail?: string }
+  params: BookingEmailParams & { adminEmail?: string | string[] }
 ): Promise<EmailDeliveryResult> => {
   const {
     adminEmail: explicitAdminEmail,
@@ -828,12 +862,10 @@ export const sendAdminNewBookingAlertEmail = async (
     notes = '',
   } = params;
 
-  const adminEmail = (
-    explicitAdminEmail ||
-    process.env.ADMIN_EMAIL ||
-    env.adminDefaultEmail ||
-    'support@junglelifesigiriya.com'
-  ).trim();
+  const adminRecipients = resolveAdminAlertRecipients(
+    explicitAdminEmail ?? process.env.ADMIN_EMAIL
+  );
+  const recipientsDisplay = adminRecipients.join(', ');
 
   const bookingRef = `SC-${bookingId.slice(-6).toUpperCase()}`;
   const usdFormatted = `$${Number(totalUSD).toFixed(2)} USD`;
@@ -966,14 +998,14 @@ export const sendAdminNewBookingAlertEmail = async (
         `;
 
   console.log(
-    `[Email] Sending admin new booking alert (${bookingRef}) to ${adminEmail}...`
+    `[Email] Sending admin new booking alert (${bookingRef}) to [${recipientsDisplay}]...`
   );
 
   if (isResendConfigured()) {
     try {
       const resendRes = await sendViaResendApi({
         from: env.smtpFrom,
-        to: adminEmail,
+        to: adminRecipients,
         replyTo: guestEmail || undefined,
         subject,
         text: plainText,
@@ -981,12 +1013,12 @@ export const sendAdminNewBookingAlertEmail = async (
       });
 
       console.log(
-        `[Email] Admin new booking alert (${bookingRef}) sent via Resend to ${adminEmail} (messageId: ${resendRes.id ?? 'n/a'})`
+        `[Email] Admin new booking alert (${bookingRef}) sent via Resend to [${recipientsDisplay}] (messageId: ${resendRes.id ?? 'n/a'})`
       );
       return { deliveredVia: 'resend', messageId: resendRes.id };
     } catch (err) {
       console.error(
-        `[Email] Resend admin new booking alert (${bookingRef}) failed for ${adminEmail}:`,
+        `[Email] Resend admin new booking alert (${bookingRef}) failed for [${recipientsDisplay}]:`,
         err
       );
       throw err;
@@ -996,7 +1028,7 @@ export const sendAdminNewBookingAlertEmail = async (
       const transporter = getSmtpTransporter();
       const info = await transporter.sendMail({
         from: env.smtpFrom,
-        to: adminEmail,
+        to: adminRecipients,
         replyTo: guestEmail || undefined,
         subject,
         text: plainText,
@@ -1004,12 +1036,12 @@ export const sendAdminNewBookingAlertEmail = async (
       });
 
       console.log(
-        `[Email] Admin new booking alert (${bookingRef}) sent via SMTP to ${adminEmail} (messageId: ${info.messageId ?? 'n/a'})`
+        `[Email] Admin new booking alert (${bookingRef}) sent via SMTP to [${recipientsDisplay}] (messageId: ${info.messageId ?? 'n/a'})`
       );
       return { deliveredVia: 'smtp', messageId: info.messageId };
     } catch (err) {
       console.error(
-        `[Email] SMTP admin new booking alert (${bookingRef}) failed for ${adminEmail}:`,
+        `[Email] SMTP admin new booking alert (${bookingRef}) failed for [${recipientsDisplay}]:`,
         err
       );
       throw err;
@@ -1018,7 +1050,7 @@ export const sendAdminNewBookingAlertEmail = async (
 
   console.log('\n==============================================================');
   console.log('[Jungle Life Admin] NEW PAID BOOKING ALERT (CONSOLE)');
-  console.log(`  To             : ${adminEmail}`);
+  console.log(`  To             : ${recipientsDisplay}`);
   console.log(`  Booking Ref    : ${bookingRef}`);
   console.log(`  Guest          : ${guestName} <${guestEmail}> (${guestPhone})`);
   console.log(`  Transaction ID : ${transactionId}`);

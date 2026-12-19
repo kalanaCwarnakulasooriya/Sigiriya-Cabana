@@ -26,6 +26,30 @@ const parseOrigins = (value: string | undefined): string[] => {
   return origins.length > 0 ? origins : DEFAULT_DEV_ORIGINS;
 };
 
+const DEFAULT_ADMIN_ALERT_EMAILS = [
+  'support@junglelifesigiriya.com',
+  'reservations@junglelifesigiriya.com',
+] as const;
+
+const parseEmailList = (
+  value: string | undefined,
+  fallback: readonly string[]
+): string[] => {
+  if (!value || !value.trim()) {
+    return [...fallback];
+  }
+  const parsed = value
+    .split(',')
+    .map((email) => email.trim())
+    .filter(Boolean);
+  return parsed.length > 0 ? parsed : [...fallback];
+};
+
+const adminAlertEmails = parseEmailList(
+  process.env.ADMIN_EMAIL,
+  DEFAULT_ADMIN_ALERT_EMAILS
+);
+
 const jwtSecret =
   process.env.JWT_SECRET ||
   'dev-jungle-life-sigiriya-jwt-secret-change-in-production';
@@ -68,12 +92,11 @@ export const env = {
     'https://jungle-life-api.onrender.com/api/bookings/payment/notify'
   ).trim(),
   stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
-  adminDefaultEmail: (
-    process.env.ADMIN_EMAIL || 'support@junglelifesigiriya.com'
-  ).trim(),
+  adminDefaultEmail: adminAlertEmails[0],
+  adminAlertEmails,
   inquiryReceiverEmail: (
     process.env.INQUIRY_RECEIVER_EMAIL ||
-    process.env.ADMIN_EMAIL ||
+    adminAlertEmails[0] ||
     'support@junglelifesigiriya.com'
   ).trim(),
   smtpHost: process.env.SMTP_HOST || '',

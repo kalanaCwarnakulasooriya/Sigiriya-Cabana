@@ -15,8 +15,8 @@ import {
   PaymentStatus,
   Settings,
 } from '../models';
-import { env } from '../config/env';
 import {
+  resolveAdminAlertRecipients,
   sendAdminNewBookingAlertEmail,
   sendBookingConfirmationEmail,
   type BookingEmailParams,
@@ -50,14 +50,11 @@ const dispatchPaidBookingEmails = async (
   source: 'sandbox' | 'payhere'
 ): Promise<void> => {
   const bookingRef = `SC-${emailParams.bookingId.slice(-6).toUpperCase()}`;
-  const adminEmail = (
-    process.env.ADMIN_EMAIL ||
-    env.adminDefaultEmail ||
-    'support@junglelifesigiriya.com'
-  ).trim();
+  const adminRecipients = resolveAdminAlertRecipients(process.env.ADMIN_EMAIL);
+  const adminRecipientsDisplay = adminRecipients.join(', ');
 
   console.log(
-    `[Booking Emails] Dispatching Paid/Confirmed notifications (${source}) for ${bookingRef} -> guest: ${emailParams.guestEmail || '(none)'}, admin: ${adminEmail}`
+    `[Booking Emails] Dispatching Paid/Confirmed notifications (${source}) for ${bookingRef} -> guest: ${emailParams.guestEmail || '(none)'}, admin: [${adminRecipientsDisplay}]`
   );
 
   const guestTask = emailParams.guestEmail
@@ -66,7 +63,7 @@ const dispatchPaidBookingEmails = async (
 
   const adminTask = sendAdminNewBookingAlertEmail({
     ...emailParams,
-    adminEmail,
+    adminEmail: adminRecipients,
   });
 
   const [guestResult, adminResult] = await Promise.allSettled([
@@ -89,11 +86,11 @@ const dispatchPaidBookingEmails = async (
 
   if (adminResult.status === 'fulfilled') {
     console.log(
-      `[Booking Emails] Admin alert (${bookingRef}) delivered via ${adminResult.value.deliveredVia} (messageId: ${adminResult.value.messageId ?? 'n/a'})`
+      `[Booking Emails] Admin alert (${bookingRef}) delivered via ${adminResult.value.deliveredVia} to [${adminRecipientsDisplay}] (messageId: ${adminResult.value.messageId ?? 'n/a'})`
     );
   } else {
     console.error(
-      `[Booking Emails] Admin alert (${bookingRef}) FAILED:`,
+      `[Booking Emails] Admin alert (${bookingRef}) FAILED for [${adminRecipientsDisplay}]:`,
       adminResult.reason
     );
   }
