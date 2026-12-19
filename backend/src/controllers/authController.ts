@@ -647,7 +647,7 @@ export const forgotPassword = asyncHandler(
       '+resetOtpHash +resetOtpExpiresAt +resetOtpAttempts'
     );
 
-    let deliveredVia: 'smtp' | 'console' | 'none' = 'none';
+    let deliveredVia: 'resend' | 'smtp' | 'console' | 'none' = 'none';
 
     if (admin) {
       const otpCode = String(crypto.randomInt(100000, 1000000));

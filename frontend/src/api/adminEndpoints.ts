@@ -256,7 +256,7 @@ export interface CreateAdminUserResponse {
   user: AdminUser;
   message: string;
   emailDelivery: {
-    deliveredVia: 'smtp' | 'console';
+    deliveredVia: 'resend' | 'smtp' | 'console';
     recipientEmail: string;
   };
 }
@@ -267,7 +267,7 @@ export const createAdminUser = async (
   const { data } = await apiClient.post<
     ApiResponse<AdminUser> & {
       emailDelivery?: {
-        deliveredVia: 'smtp' | 'console';
+        deliveredVia: 'resend' | 'smtp' | 'console';
         recipientEmail: string;
       };
     }

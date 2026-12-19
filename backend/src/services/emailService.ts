@@ -3,13 +3,70 @@ import { env } from '../config/env';
 import type { AdminRole } from '../models';
 
 export interface EmailDeliveryResult {
-  deliveredVia: 'smtp' | 'console';
+  deliveredVia: 'resend' | 'smtp' | 'console';
 }
+
+const RESEND_API_URL = 'https://api.resend.com/emails';
 
 const ROLE_DISPLAY_LABELS: Record<AdminRole, string> = {
   super_admin: 'Super Admin',
   reservation_manager: 'Reservation Manager',
   content_editor: 'Content Editor',
+};
+
+const getResendApiKey = (): string => {
+  const directKey = (process.env.RESEND_API_KEY || '').trim();
+  if (directKey) {
+    return directKey;
+  }
+
+  const smtpPass = env.smtpPass.trim();
+  if (smtpPass.startsWith('re_')) {
+    return smtpPass;
+  }
+
+  return '';
+};
+
+const isResendConfigured = (): boolean => Boolean(getResendApiKey());
+
+const sendViaResendApi = async (params: {
+  from: string;
+  to: string;
+  replyTo?: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<void> => {
+  const apiKey = getResendApiKey();
+  if (!apiKey) {
+    throw new Error('Resend API key is not configured.');
+  }
+
+  const response = await fetch(RESEND_API_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: params.from,
+      to: [params.to],
+      ...(params.replyTo ? { reply_to: params.replyTo } : {}),
+      subject: params.subject,
+      text: params.text,
+      html: params.html,
+    }),
+  });
+
+  if (!response.ok) {
+    const errorBody = await response.text().catch(() => '');
+    throw new Error(
+      `Resend API request failed (${response.status} ${response.statusText})${
+        errorBody ? `: ${errorBody}` : ''
+      }`
+    );
+  }
 };
 
 const isSmtpConfigured = (): boolean =>
@@ -33,6 +90,13 @@ const getSmtpTransporter = (): Transporter => {
 };
 
 export const verifySmtpTransporter = async (): Promise<boolean> => {
+  if (isResendConfigured()) {
+    console.log(
+      `[Email] Resend HTTPS API ready (from: ${env.smtpFrom}, inquiries -> ${env.inquiryReceiverEmail})`
+    );
+    return true;
+  }
+
   if (!isSmtpConfigured()) {
     console.log(
       `[Email] SMTP credentials not configured — using local console fallback (from: ${env.smtpFrom}, inquiries -> ${env.inquiryReceiverEmail})`
@@ -72,24 +136,18 @@ export const sendPasswordResetOtpEmail = async (params: {
 }): Promise<EmailDeliveryResult> => {
   const { toEmail, username, otpCode, expiresInMinutes } = params;
 
-  if (isSmtpConfigured()) {
-    const transporter = getSmtpTransporter();
-
-    await transporter.sendMail({
-      from: env.smtpFrom,
-      to: toEmail,
-      subject: `Jungle Life Admin — Password Reset Code (${otpCode})`,
-      text: [
-        `Jungle Life — Sigiriya Admin Security`,
-        ``,
-        `Hello ${username},`,
-        `Use this 6-digit verification code to reset your admin console password:`,
-        ``,
-        `    ${otpCode}`,
-        ``,
-        `This code expires in ${expiresInMinutes} minutes. If you did not request a password reset, you can safely ignore this email.`,
-      ].join('\n'),
-      html: `
+  const subject = `Jungle Life Admin — Password Reset Code (${otpCode})`;
+  const text = [
+    `Jungle Life — Sigiriya Admin Security`,
+    ``,
+    `Hello ${username},`,
+    `Use this 6-digit verification code to reset your admin console password:`,
+    ``,
+    `    ${otpCode}`,
+    ``,
+    `This code expires in ${expiresInMinutes} minutes. If you did not request a password reset, you can safely ignore this email.`,
+  ].join('\n');
+  const html = `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; background: #FAF8F5; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden;">
           <div style="background: #1B362D; color: #F5F2EB; padding: 24px 28px;">
             <h1 style="margin: 0; font-family: Georgia, serif; font-size: 22px; letter-spacing: 0.12em; text-transform: uppercase;">JUNGLE LIFE</h1>
@@ -110,7 +168,29 @@ export const sendPasswordResetOtpEmail = async (params: {
             </p>
           </div>
         </div>
-      `,
+      `;
+
+  if (isResendConfigured()) {
+    await sendViaResendApi({
+      from: env.smtpFrom,
+      to: toEmail,
+      subject,
+      text,
+      html,
+    });
+
+    return { deliveredVia: 'resend' };
+  }
+
+  if (isSmtpConfigured()) {
+    const transporter = getSmtpTransporter();
+
+    await transporter.sendMail({
+      from: env.smtpFrom,
+      to: toEmail,
+      subject,
+      text,
+      html,
     });
 
     return { deliveredVia: 'smtp' };
@@ -156,15 +236,8 @@ export const sendAdminWelcomeEmail = async (params: {
     `Security Notice: For your protection, you will be required to replace this temporary password with your own strong personal password upon your first sign-in.`,
   ].join('\n');
 
-  if (isSmtpConfigured()) {
-    try {
-      const transporter = getSmtpTransporter();
-      await transporter.sendMail({
-        from: env.smtpFrom,
-        to: toEmail,
-        subject: 'Jungle Life — Admin Console Access',
-        text: plainText,
-        html: `
+  const subject = 'Jungle Life — Admin Console Access';
+  const html = `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; background: #FAF8F5; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden;">
             <div style="background: #1B362D; color: #F5F2EB; padding: 26px 30px;">
               <h1 style="margin: 0; font-family: Georgia, serif; font-size: 24px; letter-spacing: 0.12em; text-transform: uppercase;">JUNGLE LIFE</h1>
@@ -204,7 +277,34 @@ export const sendAdminWelcomeEmail = async (params: {
               </div>
             </div>
           </div>
-        `,
+        `;
+
+  if (isResendConfigured()) {
+    try {
+      await sendViaResendApi({
+        from: env.smtpFrom,
+        to: toEmail,
+        subject,
+        text: plainText,
+        html,
+      });
+
+      return { deliveredVia: 'resend' };
+    } catch (err) {
+      console.error(
+        '[Jungle Life Security] Resend welcome email failed; falling back to console log:',
+        err
+      );
+    }
+  } else if (isSmtpConfigured()) {
+    try {
+      const transporter = getSmtpTransporter();
+      await transporter.sendMail({
+        from: env.smtpFrom,
+        to: toEmail,
+        subject,
+        text: plainText,
+        html,
       });
 
       return { deliveredVia: 'smtp' };
@@ -262,17 +362,7 @@ export const sendGuestInquiryEmail = async (params: {
   ].join('\n');
 
   const formattedMessageHtml = escapeHtml(message).replace(/\r?\n/g, '<br />');
-
-  if (isSmtpConfigured()) {
-    try {
-      const transporter = getSmtpTransporter();
-      await transporter.sendMail({
-        from: env.smtpFrom,
-        to: recipientEmail,
-        replyTo: guestEmail,
-        subject,
-        text: plainText,
-        html: `
+  const html = `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 580px; margin: 0 auto; background: #FAF8F5; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden;">
             <div style="background: #1B362D; color: #F5F2EB; padding: 26px 30px;">
               <h1 style="margin: 0; font-family: Georgia, serif; font-size: 24px; letter-spacing: 0.12em; text-transform: uppercase;">JUNGLE LIFE</h1>
@@ -312,7 +402,36 @@ export const sendGuestInquiryEmail = async (params: {
               </p>
             </div>
           </div>
-        `,
+        `;
+
+  if (isResendConfigured()) {
+    try {
+      await sendViaResendApi({
+        from: env.smtpFrom,
+        to: recipientEmail,
+        replyTo: guestEmail,
+        subject,
+        text: plainText,
+        html,
+      });
+
+      return { deliveredVia: 'resend' };
+    } catch (err) {
+      console.error(
+        '[Jungle Life Concierge] Resend guest inquiry email failed; falling back to console log:',
+        err
+      );
+    }
+  } else if (isSmtpConfigured()) {
+    try {
+      const transporter = getSmtpTransporter();
+      await transporter.sendMail({
+        from: env.smtpFrom,
+        to: recipientEmail,
+        replyTo: guestEmail,
+        subject,
+        text: plainText,
+        html,
       });
 
       return { deliveredVia: 'smtp' };

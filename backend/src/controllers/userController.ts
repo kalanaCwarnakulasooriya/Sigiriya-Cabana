@@ -154,7 +154,7 @@ export const createAdminUser = asyncHandler(
     res.status(201).json({
       success: true,
       message:
-        emailDelivery.deliveredVia === 'smtp'
+        emailDelivery.deliveredVia !== 'console'
           ? `Created "${created.fullName}" and emailed login credentials to ${created.email}.`
           : `Created "${created.fullName}". Welcome email payload logged to server console (SMTP not configured).`,
       data: serializeAdminUser(created),

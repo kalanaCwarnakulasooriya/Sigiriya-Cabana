@@ -123,7 +123,7 @@ export interface CreateInquiryPayload {
 
 export interface GuestInquiryResult {
   message: string;
-  deliveredVia: 'smtp' | 'console';
+  deliveredVia: 'resend' | 'smtp' | 'console';
 }
 
 export const createGuestBooking = async (
@@ -140,7 +140,7 @@ export const submitGuestInquiry = async (
   payload: CreateInquiryPayload
 ): Promise<GuestInquiryResult> => {
   const { data } = await apiClient.post<
-    ApiResponse<{ deliveredVia: 'smtp' | 'console' }>
+    ApiResponse<{ deliveredVia: 'resend' | 'smtp' | 'console' }>
   >('/inquiries', payload);
   return {
     message:
