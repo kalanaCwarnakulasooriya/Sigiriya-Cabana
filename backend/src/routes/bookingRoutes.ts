@@ -6,7 +6,9 @@ import {
   deleteBooking,
   getAllBookings,
   getBookingById,
+  getBookingPaymentStatus,
   getUnavailableDates,
+  handlePayHereNotify,
   rejectBooking,
   updateBookingStatus,
 } from '../controllers/bookingController';
@@ -16,6 +18,8 @@ const router = Router();
 
 // Public routes
 router.post('/', createBooking);
+router.post('/payment/notify', handlePayHereNotify);
+router.get('/payment/status/:id', getBookingPaymentStatus);
 router.get('/unavailable/:cabanaId', getUnavailableDates);
 
 // Admin-protected routes (Super Admin & Reservation Manager)

@@ -8,6 +8,28 @@ export type PaymentStatus = 'paid' | 'pending' | 'unpaid';
 
 export type PaymentMethod = 'card' | 'pay_at_property';
 
+export type PaymentProvider = 'sandbox' | 'payhere' | 'stripe';
+
+export interface PayHereCheckoutPayload {
+  sandbox: boolean;
+  merchant_id: string;
+  return_url: string;
+  cancel_url: string;
+  notify_url: string;
+  order_id: string;
+  items: string;
+  amount: string;
+  currency: Currency;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone: string;
+  address: string;
+  city: string;
+  country: string;
+  hash: string;
+}
+
 export interface Cabana {
   _id: string;
   name: string;
@@ -140,6 +162,8 @@ export interface SiteSettings {
   checkOutTime?: string;
   instagramUrl?: string;
   facebookUrl?: string;
+  paymentProvider?: PaymentProvider;
+  payhereSandbox?: boolean;
   updatedAt?: string;
 }
 

@@ -39,6 +39,7 @@ import {
 import {
   createGuestBooking,
   fetchBookableExperiences,
+  fetchBookingPaymentStatus,
   fetchCabanas,
   fetchUnavailableDates,
 } from '@/api/endpoints';
@@ -68,6 +69,7 @@ import type {
   Cabana,
   Experience,
   ExperienceIconKey,
+  PayHereCheckoutPayload,
   PaymentMethod,
 } from '@/types';
 
@@ -304,6 +306,16 @@ export function BookingModal() {
     useState<ConfirmedReceiptMeta | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
 
+  const isPayHereMode =
+    settings.paymentProvider === 'payhere' ||
+    import.meta.env.VITE_PAYMENT_PROVIDER === 'payhere';
+
+  const pendingPayHereSessionRef = useRef<{
+    signature: string;
+    booking: Booking;
+    payherePayload: PayHereCheckoutPayload;
+  } | null>(null);
+
   const detectedCardBrand = useMemo(
     () => detectCardBrand(cardNumber),
     [cardNumber]
@@ -337,6 +349,7 @@ export function BookingModal() {
     setCardNumber('');
     setCardExpiry('');
     setCardCvc('');
+    pendingPayHereSessionRef.current = null;
 
     const saved = draftRef.current;
     const nextCheckIn = prefill.checkIn || saved?.checkIn || '';
@@ -749,7 +762,109 @@ export function BookingModal() {
     scrollModalToTop();
   };
 
-  // Submit booking (Online Card Instant Confirmation or Pay on Arrival Hold)
+  const finalizeBookingConfirmation = (
+    booking: Booking,
+    submittedMeta: ConfirmedReceiptMeta
+  ) => {
+    pendingPayHereSessionRef.current = null;
+    setConfirmedMeta({
+      ...submittedMeta,
+      cardBrand: booking.cardBrand || submittedMeta.cardBrand,
+      cardLast4: booking.cardLast4 || submittedMeta.cardLast4,
+    });
+    setConfirmedBooking(booking);
+    clearDraft({ submitted: true });
+    setGuestName('');
+    setGuestEmail('');
+    setGuestPhone('');
+    setNotes('');
+    setSelectedAddOnIds([]);
+    setCardholderName('');
+    setCardNumber('');
+    setCardExpiry('');
+    setCardCvc('');
+    setIsSubmitting(false);
+  };
+
+  const launchPayHereCheckout = (
+    pendingBooking: Booking,
+    payherePayload: PayHereCheckoutPayload,
+    submittedMeta: ConfirmedReceiptMeta
+  ) => {
+    const payhere = window.payhere;
+    if (!payhere || typeof payhere.startPayment !== 'function') {
+      setIsSubmitting(false);
+      setFormError(
+        'PayHere Checkout could not be initialized. Please check your internet connection or disable any script blocker, then try again.'
+      );
+      return;
+    }
+
+    payhere.onCompleted = (completedOrderId: string) => {
+      void (async () => {
+        const targetId = completedOrderId || pendingBooking._id;
+        let latestStatus: {
+          status?: Booking['status'];
+          paymentStatus?: Booking['paymentStatus'];
+          transactionId?: string;
+          cardBrand?: string;
+          cardLast4?: string;
+        } | null = null;
+
+        // Poll briefly so PayHere's IPN webhook has a moment to persist payment_id & status
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          try {
+            const statusData = await fetchBookingPaymentStatus(targetId);
+            latestStatus = statusData;
+            if (statusData.paymentStatus === 'paid') {
+              break;
+            }
+          } catch {
+            // Continue retrying briefly
+          }
+          await new Promise((resolve) => setTimeout(resolve, 800));
+        }
+
+        const confirmed: Booking = {
+          ...pendingBooking,
+          status: latestStatus?.status === 'Confirmed' ? 'Confirmed' : 'Confirmed',
+          paymentStatus: 'paid',
+          transactionId:
+            latestStatus?.transactionId || pendingBooking.transactionId || '',
+          cardBrand:
+            latestStatus?.cardBrand || pendingBooking.cardBrand || 'PayHere',
+          cardLast4:
+            latestStatus?.cardLast4 || pendingBooking.cardLast4 || '',
+        };
+
+        finalizeBookingConfirmation(confirmed, {
+          ...submittedMeta,
+          cardBrand: confirmed.cardBrand || 'PayHere',
+          cardLast4: confirmed.cardLast4 || '',
+        });
+      })();
+    };
+
+    payhere.onDismissed = () => {
+      setIsSubmitting(false);
+      setFormError(
+        'Payment window was closed before completing checkout. Click the payment button below to retry, or choose Pay on Arrival.'
+      );
+    };
+
+    payhere.onError = (errorMessage: string) => {
+      setIsSubmitting(false);
+      setFormError(
+        errorMessage
+          ? `PayHere payment could not be completed: ${errorMessage}`
+          : 'PayHere payment could not be completed. Please try again or choose Pay on Arrival.'
+      );
+    };
+
+    payhere.startPayment(payherePayload);
+  };
+
+  // Submit booking (PayHere Checkout, Sandbox Card, or Pay on Arrival Hold)
   const handleConfirmBooking = async (e: FormEvent) => {
     e.preventDefault();
 
@@ -768,7 +883,7 @@ export function BookingModal() {
       return;
     }
 
-    if (paymentMethod === 'card') {
+    if (paymentMethod === 'card' && !isPayHereMode) {
       const cardError = validateCardFields({
         cardholderName,
         cardNumber,
@@ -795,13 +910,46 @@ export function BookingModal() {
       hasLateFee: hasLateCheckOutFee,
       earlyFeeLkr: earlyCheckInFeeLkr,
       lateFeeLkr: lateCheckOutFeeLkr,
-      cardBrand: detectedCardBrand || 'Card',
-      cardLast4: cleanCardDigits.slice(-4),
+      cardBrand: isPayHereMode ? 'PayHere' : detectedCardBrand || 'Card',
+      cardLast4: isPayHereMode ? '' : cleanCardDigits.slice(-4),
     };
+
+    const sessionSignature = JSON.stringify({
+      cabanaId: selectedCabana._id,
+      guestName: guestName.trim(),
+      guestEmail: guestEmail.trim().toLowerCase(),
+      guestPhone: guestPhone.trim(),
+      checkIn,
+      checkOut,
+      checkInTime,
+      checkOutTime,
+      guests,
+      currency,
+      totalUSD,
+      totalLKR,
+      notes: notes.trim(),
+      addOns: selectedAddOnIds,
+    });
+
+    // If the user dismissed a PayHere popup and clicked Pay again with unchanged details,
+    // reuse the existing pending order instead of creating a conflicting duplicate booking.
+    if (
+      paymentMethod === 'card' &&
+      isPayHereMode &&
+      pendingPayHereSessionRef.current?.signature === sessionSignature
+    ) {
+      setIsSubmitting(true);
+      launchPayHereCheckout(
+        pendingPayHereSessionRef.current.booking,
+        pendingPayHereSessionRef.current.payherePayload,
+        submittedMeta
+      );
+      return;
+    }
 
     setIsSubmitting(true);
     try {
-      const booking = await createGuestBooking({
+      const result = await createGuestBooking({
         cabanaId: selectedCabana._id,
         guestName: guestName.trim(),
         guestEmail: guestEmail.trim(),
@@ -816,7 +964,7 @@ export function BookingModal() {
         currency,
         exchangeRate: usdToLkrRate,
         paymentMethod,
-        ...(paymentMethod === 'card'
+        ...(paymentMethod === 'card' && !isPayHereMode
           ? {
               paymentDetails: {
                 cardholderName: cardholderName.trim(),
@@ -829,33 +977,31 @@ export function BookingModal() {
         notes: notes.trim(),
       });
 
-      setConfirmedMeta({
-        ...submittedMeta,
-        cardBrand: booking.cardBrand || submittedMeta.cardBrand,
-        cardLast4: booking.cardLast4 || submittedMeta.cardLast4,
-      });
-      setConfirmedBooking(booking);
-      clearDraft({ submitted: true });
-      setGuestName('');
-      setGuestEmail('');
-      setGuestPhone('');
-      setNotes('');
-      setSelectedAddOnIds([]);
-      setCardholderName('');
-      setCardNumber('');
-      setCardExpiry('');
-      setCardCvc('');
+      if (result.payherePayload) {
+        pendingPayHereSessionRef.current = {
+          signature: sessionSignature,
+          booking: result.booking,
+          payherePayload: result.payherePayload,
+        };
+        launchPayHereCheckout(
+          result.booking,
+          result.payherePayload,
+          submittedMeta
+        );
+        return;
+      }
+
+      finalizeBookingConfirmation(result.booking, submittedMeta);
     } catch (err) {
+      setIsSubmitting(false);
       setFormError(
         extractApiErrorMessage(
           err,
           paymentMethod === 'card'
-            ? 'Payment could not be completed. Please verify your card details or select Pay on Arrival.'
+            ? 'Payment could not be completed. Please try again or select Pay on Arrival.'
             : 'Could not submit your reservation. Please try again.'
         )
       );
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -2368,7 +2514,7 @@ export function BookingModal() {
                                   </div>
                                 </button>
 
-                                {/* Inline PCI-Style Luxury Card Form */}
+                                {/* Online Payment Panel: PayHere Checkout Notice OR Sandbox Card Form */}
                                 <AnimatePresence initial={false}>
                                   {paymentMethod === 'card' && (
                                     <motion.div
@@ -2381,146 +2527,198 @@ export function BookingModal() {
                                       }}
                                       className="overflow-hidden"
                                     >
-                                      <div className="rounded-2xl border border-gold/30 bg-[#FAF8F5] p-4 text-forest shadow-inner">
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/80">
-                                            <Lock className="h-3 w-3 text-[#B0703E]" />
-                                            Card Details
-                                          </span>
-                                          <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider">
-                                            <span
-                                              className={`rounded px-2 py-0.5 transition-colors ${
-                                                detectedCardBrand === 'Visa'
-                                                  ? 'bg-[#1A1F71] text-white shadow-sm'
-                                                  : 'border border-stone-200 bg-white text-stone-500'
-                                              }`}
-                                            >
-                                              VISA
+                                      {isPayHereMode ? (
+                                        <div className="rounded-2xl border border-gold/30 bg-[#FAF8F5] p-4 text-forest shadow-inner">
+                                          <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/85">
+                                              <Lock className="h-3 w-3 text-[#B0703E]" />
+                                              PayHere Secure Checkout
                                             </span>
-                                            <span
-                                              className={`rounded px-2 py-0.5 transition-colors ${
-                                                detectedCardBrand ===
-                                                'Mastercard'
-                                                  ? 'bg-[#EB001B] text-white shadow-sm'
-                                                  : 'border border-stone-200 bg-white text-stone-500'
-                                              }`}
-                                            >
-                                              MASTERCARD
-                                            </span>
-                                            {detectedCardBrand === 'Amex' && (
-                                              <span className="rounded bg-[#006FCF] px-2 py-0.5 text-white shadow-sm">
-                                                AMEX
+                                            {settings.payhereSandbox && (
+                                              <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-800">
+                                                Sandbox Mode
                                               </span>
                                             )}
                                           </div>
-                                        </div>
 
-                                        <div className="mt-3 space-y-3">
-                                          <label className="block">
-                                            <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                                              Cardholder Name *
+                                          <p className="mt-2.5 text-xs leading-relaxed text-charcoal-muted">
+                                            When you continue, the official{' '}
+                                            <strong className="text-forest">
+                                              PayHere
+                                            </strong>{' '}
+                                            checkout popup will open so you can
+                                            pay safely with your card or digital
+                                            wallet. Your card details are never
+                                            entered or stored on our servers.
+                                          </p>
+
+                                          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px] font-bold tracking-wider">
+                                            <span className="rounded border border-stone-200 bg-white px-2 py-0.5 text-[#1A1F71]">
+                                              VISA
                                             </span>
-                                            <input
-                                              type="text"
-                                              autoComplete="cc-name"
-                                              value={cardholderName}
-                                              onChange={(e) =>
-                                                setCardholderName(
-                                                  e.target.value
-                                                )
-                                              }
-                                              placeholder={
-                                                guestName.trim() ||
-                                                'Dilshan Fernando'
-                                              }
-                                              className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
-                                            />
-                                          </label>
-
-                                          <label className="block">
-                                            <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                                              Card Number *
+                                            <span className="rounded border border-stone-200 bg-white px-2 py-0.5 text-[#EB001B]">
+                                              MASTERCARD
                                             </span>
-                                            <div className="relative mt-1">
-                                              <input
-                                                type="text"
-                                                inputMode="numeric"
-                                                autoComplete="cc-number"
-                                                maxLength={19}
-                                                value={cardNumber}
-                                                onChange={(e) =>
-                                                  setCardNumber(
-                                                    formatCardNumberInput(
-                                                      e.target.value
-                                                    )
-                                                  )
-                                                }
-                                                placeholder="4242 4242 4242 4242"
-                                                className="w-full rounded-xl border border-stone-200 bg-white py-2 pl-3.5 pr-20 font-mono text-sm tracking-wider text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
-                                              />
-                                              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold uppercase tracking-wider text-terracotta-700">
-                                                {detectedCardBrand || 'Card'}
-                                              </span>
-                                            </div>
-                                          </label>
+                                            <span className="rounded border border-stone-200 bg-white px-2 py-0.5 text-[#006FCF]">
+                                              AMEX
+                                            </span>
+                                            <span className="rounded border border-stone-200 bg-white px-2 py-0.5 text-forest">
+                                              LANKAQR / FRIMI
+                                            </span>
+                                          </div>
 
-                                          <div className="grid grid-cols-2 gap-3">
-                                            <label className="block">
-                                              <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                                                Expiry (MM/YY) *
-                                              </span>
-                                              <input
-                                                type="text"
-                                                inputMode="numeric"
-                                                autoComplete="cc-exp"
-                                                maxLength={5}
-                                                value={cardExpiry}
-                                                onChange={(e) =>
-                                                  setCardExpiry(
-                                                    formatCardExpiryInput(
-                                                      e.target.value
-                                                    )
-                                                  )
-                                                }
-                                                placeholder="12/28"
-                                                className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 font-mono text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
-                                              />
-                                            </label>
-
-                                            <label className="block">
-                                              <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                                                CVC *
-                                              </span>
-                                              <input
-                                                type="password"
-                                                inputMode="numeric"
-                                                autoComplete="cc-csc"
-                                                maxLength={4}
-                                                value={cardCvc}
-                                                onChange={(e) =>
-                                                  setCardCvc(
-                                                    e.target.value
-                                                      .replace(/\D/g, '')
-                                                      .slice(0, 4)
-                                                  )
-                                                }
-                                                placeholder="•••"
-                                                className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 font-mono text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
-                                              />
-                                            </label>
+                                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-200/80 pt-2.5 text-[10px] text-charcoal-muted">
+                                            <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                                              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                                              PCI-DSS Certified Gateway
+                                            </span>
+                                            <span className="text-stone-500">
+                                              Powered by PayHere
+                                            </span>
                                           </div>
                                         </div>
+                                      ) : (
+                                        <div className="rounded-2xl border border-gold/30 bg-[#FAF8F5] p-4 text-forest shadow-inner">
+                                          <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/80">
+                                              <Lock className="h-3 w-3 text-[#B0703E]" />
+                                              Card Details
+                                            </span>
+                                            <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider">
+                                              <span
+                                                className={`rounded px-2 py-0.5 transition-colors ${
+                                                  detectedCardBrand === 'Visa'
+                                                    ? 'bg-[#1A1F71] text-white shadow-sm'
+                                                    : 'border border-stone-200 bg-white text-stone-500'
+                                                }`}
+                                              >
+                                                VISA
+                                              </span>
+                                              <span
+                                                className={`rounded px-2 py-0.5 transition-colors ${
+                                                  detectedCardBrand ===
+                                                  'Mastercard'
+                                                    ? 'bg-[#EB001B] text-white shadow-sm'
+                                                    : 'border border-stone-200 bg-white text-stone-500'
+                                                }`}
+                                              >
+                                                MASTERCARD
+                                              </span>
+                                              {detectedCardBrand === 'Amex' && (
+                                                <span className="rounded bg-[#006FCF] px-2 py-0.5 text-white shadow-sm">
+                                                  AMEX
+                                                </span>
+                                              )}
+                                            </div>
+                                          </div>
 
-                                        <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-200/80 pt-2.5 text-[10px] text-charcoal-muted">
-                                          <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                                            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                                            256-bit SSL Encrypted Checkout
-                                          </span>
-                                          <span className="text-stone-500">
-                                            PCI-DSS Ready
-                                          </span>
+                                          <div className="mt-3 space-y-3">
+                                            <label className="block">
+                                              <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                                Cardholder Name *
+                                              </span>
+                                              <input
+                                                type="text"
+                                                autoComplete="cc-name"
+                                                value={cardholderName}
+                                                onChange={(e) =>
+                                                  setCardholderName(
+                                                    e.target.value
+                                                  )
+                                                }
+                                                placeholder={
+                                                  guestName.trim() ||
+                                                  'Dilshan Fernando'
+                                                }
+                                                className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
+                                              />
+                                            </label>
+
+                                            <label className="block">
+                                              <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                                Card Number *
+                                              </span>
+                                              <div className="relative mt-1">
+                                                <input
+                                                  type="text"
+                                                  inputMode="numeric"
+                                                  autoComplete="cc-number"
+                                                  maxLength={19}
+                                                  value={cardNumber}
+                                                  onChange={(e) =>
+                                                    setCardNumber(
+                                                      formatCardNumberInput(
+                                                        e.target.value
+                                                      )
+                                                    )
+                                                  }
+                                                  placeholder="4242 4242 4242 4242"
+                                                  className="w-full rounded-xl border border-stone-200 bg-white py-2 pl-3.5 pr-20 font-mono text-sm tracking-wider text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
+                                                />
+                                                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold uppercase tracking-wider text-terracotta-700">
+                                                  {detectedCardBrand || 'Card'}
+                                                </span>
+                                              </div>
+                                            </label>
+
+                                            <div className="grid grid-cols-2 gap-3">
+                                              <label className="block">
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                                  Expiry (MM/YY) *
+                                                </span>
+                                                <input
+                                                  type="text"
+                                                  inputMode="numeric"
+                                                  autoComplete="cc-exp"
+                                                  maxLength={5}
+                                                  value={cardExpiry}
+                                                  onChange={(e) =>
+                                                    setCardExpiry(
+                                                      formatCardExpiryInput(
+                                                        e.target.value
+                                                      )
+                                                    )
+                                                  }
+                                                  placeholder="12/28"
+                                                  className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 font-mono text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
+                                                />
+                                              </label>
+
+                                              <label className="block">
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                                  CVC *
+                                                </span>
+                                                <input
+                                                  type="password"
+                                                  inputMode="numeric"
+                                                  autoComplete="cc-csc"
+                                                  maxLength={4}
+                                                  value={cardCvc}
+                                                  onChange={(e) =>
+                                                    setCardCvc(
+                                                      e.target.value
+                                                        .replace(/\D/g, '')
+                                                        .slice(0, 4)
+                                                    )
+                                                  }
+                                                  placeholder="•••"
+                                                  className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 font-mono text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
+                                                />
+                                              </label>
+                                            </div>
+                                          </div>
+
+                                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-200/80 pt-2.5 text-[10px] text-charcoal-muted">
+                                            <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                                              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                                              256-bit SSL Encrypted Checkout
+                                            </span>
+                                            <span className="text-stone-500">
+                                              PCI-DSS Ready
+                                            </span>
+                                          </div>
                                         </div>
-                                      </div>
+                                      )}
                                     </motion.div>
                                   )}
                                 </AnimatePresence>
@@ -2599,18 +2797,26 @@ export function BookingModal() {
                                 )}
                                 {isSubmitting
                                   ? paymentMethod === 'card'
-                                    ? 'Processing Secure Payment...'
+                                    ? isPayHereMode
+                                      ? 'Opening PayHere Checkout...'
+                                      : 'Processing Secure Payment...'
                                     : 'Confirming Reservation...'
                                   : paymentMethod === 'card'
                                     ? nights > 0
-                                      ? `Pay ${formatPrice(totalUSD, totalLKR)} & Confirm Stay`
-                                      : 'Pay & Confirm Stay'
+                                      ? isPayHereMode
+                                        ? `Pay ${formatPrice(totalUSD, totalLKR)} via PayHere`
+                                        : `Pay ${formatPrice(totalUSD, totalLKR)} & Confirm Stay`
+                                      : isPayHereMode
+                                        ? 'Pay via PayHere'
+                                        : 'Pay & Confirm Stay'
                                     : 'Confirm Reservation'}
                               </button>
 
                               <p className="mt-3 text-center text-[11px] text-cream/65">
                                 {paymentMethod === 'card'
-                                  ? 'Instant confirmation & printable receipt · Protected by 256-bit SSL encryption.'
+                                  ? isPayHereMode
+                                    ? 'Opens PayHere PCI-DSS encrypted checkout · Card details never touch our servers.'
+                                    : 'Instant confirmation & printable receipt · Protected by 256-bit SSL encryption.'
                                   : 'Free date flexibility before host confirmation · Settle upon arrival or via bank transfer.'}
                               </p>
                             </div>

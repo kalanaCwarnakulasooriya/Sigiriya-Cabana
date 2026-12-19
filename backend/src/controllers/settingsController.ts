@@ -1,5 +1,7 @@
 import { Request, Response } from 'express';
+import { env } from '../config/env';
 import { DEFAULT_SETTINGS, Settings } from '../models';
+import { getActivePaymentProvider } from '../services/paymentService';
 import { AppError } from '../utils/AppError';
 import { asyncHandler } from '../utils/asyncHandler';
 
@@ -21,7 +23,11 @@ export const getSettings = asyncHandler(
 
     res.status(200).json({
       success: true,
-      data: settings,
+      data: {
+        ...settings.toObject(),
+        paymentProvider: getActivePaymentProvider(),
+        payhereSandbox: env.payhereSandbox,
+      },
     });
   }
 );

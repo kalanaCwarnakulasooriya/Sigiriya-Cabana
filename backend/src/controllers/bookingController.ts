@@ -15,9 +15,15 @@ import {
   PaymentStatus,
   Settings,
 } from '../models';
+import { sendBookingConfirmationEmail } from '../services/emailService';
 import {
+  generatePayHereCheckoutPayload,
+  isPayHereActive,
   processCardPayment,
+  verifyPayHereNotification,
   type CardPaymentInput,
+  type PayHereCheckoutPayload,
+  type PayHereNotificationBody,
 } from '../services/paymentService';
 import { AppError } from '../utils/AppError';
 import { asyncHandler } from '../utils/asyncHandler';
@@ -273,8 +279,11 @@ export const createBooking = asyncHandler(
     let transactionId = '';
     let cardBrand = '';
     let cardLast4 = '';
+    let payherePayload: PayHereCheckoutPayload | undefined;
 
-    if (paymentMethod === 'card') {
+    const usePayHereCheckout = paymentMethod === 'card' && isPayHereActive();
+
+    if (paymentMethod === 'card' && !usePayHereCheckout) {
       const paymentResult = await processCardPayment({
         amount: currency === 'LKR' ? totalLKR : totalUSD,
         currency,
@@ -316,15 +325,195 @@ export const createBooking = asyncHandler(
       notes: typeof notes === 'string' ? notes.trim() : '',
     });
 
+    if (usePayHereCheckout) {
+      payherePayload = generatePayHereCheckoutPayload({
+        orderId: String(booking._id),
+        items: `${cabana.name} (${nights} ${nights === 1 ? 'night' : 'nights'})`,
+        amount: currency === 'LKR' ? totalLKR : totalUSD,
+        currency,
+        guestName: booking.guestName,
+        email: booking.guestEmail,
+        phone: booking.guestPhone,
+      });
+    }
+
     const populated = await booking.populate('cabanaId', 'name slug status');
 
     res.status(201).json({
       success: true,
-      message:
-        paymentStatus === 'paid'
+      message: usePayHereCheckout
+        ? 'Reservation initialized. Please complete payment in PayHere.'
+        : paymentStatus === 'paid'
           ? 'Payment processed and reservation confirmed.'
           : 'Reservation request submitted successfully.',
       data: populated,
+      ...(payherePayload ? { payherePayload } : {}),
+    });
+  }
+);
+
+const normalizePayHereCardBrand = (rawMethod: unknown): string => {
+  if (typeof rawMethod !== 'string') return '';
+  const upper = rawMethod.trim().toUpperCase();
+  if (upper === 'VISA') return 'Visa';
+  if (upper === 'MASTER' || upper === 'MASTERCARD') return 'Mastercard';
+  if (upper === 'AMEX') return 'Amex';
+  if (upper === 'DISCOVER') return 'Discover';
+  return rawMethod.trim().slice(0, 40);
+};
+
+const extractMaskedLast4 = (rawCardNo: unknown): string => {
+  if (typeof rawCardNo !== 'string') return '';
+  const digits = rawCardNo.replace(/\D/g, '');
+  return digits.length >= 4 ? digits.slice(-4) : '';
+};
+
+/**
+ * Public PayHere IPN Webhook: POST /api/bookings/payment/notify
+ * Receives application/x-www-form-urlencoded server-to-server notifications from PayHere.
+ */
+export const handlePayHereNotify = asyncHandler(
+  async (req: Request, res: Response) => {
+    const body = (req.body || {}) as PayHereNotificationBody;
+
+    if (!verifyPayHereNotification(body)) {
+      console.warn(
+        '[PayHere Webhook] Rejected notification with invalid md5sig or merchant_id',
+        {
+          orderId: body.order_id || '(missing)',
+          statusCode: body.status_code || '(missing)',
+        }
+      );
+      res.status(400).json({
+        success: false,
+        message: 'Invalid PayHere notification signature.',
+      });
+      return;
+    }
+
+    const orderId = String(body.order_id || '').trim();
+    const statusCode = String(body.status_code || '').trim();
+    const paymentId = String(body.payment_id || '').trim();
+
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      console.warn(
+        `[PayHere Webhook] Verified signature but invalid order_id format: ${orderId}`
+      );
+      res.status(200).json({ success: true });
+      return;
+    }
+
+    const booking = await Booking.findById(orderId).populate(
+      'cabanaId',
+      'name slug status'
+    );
+
+    if (!booking) {
+      console.warn(
+        `[PayHere Webhook] Booking not found for verified order_id: ${orderId}`
+      );
+      res.status(200).json({ success: true });
+      return;
+    }
+
+    if (statusCode === '2') {
+      const wasAlreadyPaid =
+        booking.paymentStatus === 'paid' && booking.status === 'Confirmed';
+
+      booking.paymentStatus = 'paid';
+      booking.status = 'Confirmed';
+      if (paymentId) {
+        booking.transactionId = paymentId;
+      }
+
+      const methodBrand = normalizePayHereCardBrand(body.method);
+      if (methodBrand) {
+        booking.cardBrand = methodBrand;
+      }
+
+      const maskedLast4 = extractMaskedLast4(body.card_no);
+      if (maskedLast4) {
+        booking.cardLast4 = maskedLast4;
+      }
+
+      await booking.save();
+
+      console.log(
+        `[PayHere Webhook] Booking ${orderId} confirmed & marked paid (payment_id: ${paymentId})`
+      );
+
+      if (!wasAlreadyPaid && booking.guestEmail) {
+        const cabanaName =
+          booking.cabanaId &&
+          typeof booking.cabanaId === 'object' &&
+          'name' in booking.cabanaId
+            ? String((booking.cabanaId as { name?: string }).name || 'Jungle Life Cabana')
+            : 'Jungle Life Cabana';
+
+        try {
+          await sendBookingConfirmationEmail({
+            toEmail: booking.guestEmail,
+            guestName: booking.guestName,
+            bookingId: String(booking._id),
+            cabanaName,
+            checkIn: formatDateOnlyUtc(booking.checkIn),
+            checkOut: formatDateOnlyUtc(booking.checkOut),
+            checkInTime: booking.checkInTime || DEFAULT_CHECK_IN_TIME,
+            checkOutTime: booking.checkOutTime || DEFAULT_CHECK_OUT_TIME,
+            guests: (booking.adults || 1) + (booking.children || 0),
+            totalUSD: booking.totalUSD,
+            totalLKR: booking.totalLKR,
+            currency: booking.currency,
+            transactionId: booking.transactionId || paymentId,
+          });
+        } catch (emailErr) {
+          console.error(
+            `[PayHere Webhook] Failed to send booking confirmation email for ${orderId}:`,
+            emailErr
+          );
+        }
+      }
+    } else if (statusCode === '-1' || statusCode === '-2') {
+      if (booking.paymentStatus !== 'paid') {
+        booking.status = 'Cancelled';
+        booking.paymentStatus = 'unpaid';
+        await booking.save();
+        console.log(
+          `[PayHere Webhook] Booking ${orderId} cancelled after PayHere status_code=${statusCode}`
+        );
+      }
+    } else if (statusCode === '-3') {
+      console.warn(
+        `[PayHere Webhook] Chargeback notification (status_code=-3) received for booking ${orderId} (payment_id: ${paymentId})`
+      );
+    }
+
+    res.status(200).json({ success: true });
+  }
+);
+
+/**
+ * Public lightweight payment status lookup for post-PayHere popup confirmation.
+ * Returns only non-PII status fields.
+ */
+export const getBookingPaymentStatus = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      throw new AppError('Invalid booking ID.', 400);
+    }
+
+    const booking = await Booking.findById(id)
+      .select('_id status paymentStatus transactionId cardBrand cardLast4')
+      .lean();
+
+    if (!booking) {
+      throw new AppError('Booking not found.', 404);
+    }
+
+    res.status(200).json({
+      success: true,
+      data: booking,
     });
   }
 );

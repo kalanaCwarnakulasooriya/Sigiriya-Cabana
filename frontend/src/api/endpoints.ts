@@ -8,7 +8,10 @@ import type {
   Currency,
   Experience,
   GalleryItem,
+  PayHereCheckoutPayload,
   PaymentMethod,
+  PaymentStatus,
+  BookingStatus,
   SiteSettings,
 } from '@/types';
 
@@ -126,12 +129,39 @@ export interface GuestInquiryResult {
   deliveredVia: 'resend' | 'smtp' | 'console';
 }
 
+export interface CreateGuestBookingResult {
+  booking: Booking;
+  payherePayload?: PayHereCheckoutPayload;
+  message?: string;
+}
+
+export interface BookingPaymentStatusResult {
+  _id: string;
+  status: BookingStatus;
+  paymentStatus: PaymentStatus;
+  transactionId?: string;
+  cardBrand?: string;
+  cardLast4?: string;
+}
+
 export const createGuestBooking = async (
   payload: CreateBookingPayload
-): Promise<Booking> => {
-  const { data } = await apiClient.post<ApiResponse<Booking>>(
-    '/bookings',
-    payload
+): Promise<CreateGuestBookingResult> => {
+  const { data } = await apiClient.post<
+    ApiResponse<Booking> & { payherePayload?: PayHereCheckoutPayload }
+  >('/bookings', payload);
+  return {
+    booking: data.data,
+    payherePayload: data.payherePayload,
+    message: data.message,
+  };
+};
+
+export const fetchBookingPaymentStatus = async (
+  orderId: string
+): Promise<BookingPaymentStatusResult> => {
+  const { data } = await apiClient.get<ApiResponse<BookingPaymentStatusResult>>(
+    `/bookings/payment/status/${encodeURIComponent(orderId)}`
   );
   return data.data;
 };

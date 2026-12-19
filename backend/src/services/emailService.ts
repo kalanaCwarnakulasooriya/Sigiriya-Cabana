@@ -461,3 +461,169 @@ export const sendGuestInquiryEmail = async (params: {
 
   return { deliveredVia: 'console' };
 };
+
+export const sendBookingConfirmationEmail = async (params: {
+  toEmail: string;
+  guestName: string;
+  bookingId: string;
+  cabanaName: string;
+  checkIn: string;
+  checkOut: string;
+  checkInTime: string;
+  checkOutTime: string;
+  guests: number;
+  totalUSD: number;
+  totalLKR: number;
+  currency: 'USD' | 'LKR';
+  transactionId: string;
+}): Promise<EmailDeliveryResult> => {
+  const {
+    toEmail,
+    guestName,
+    bookingId,
+    cabanaName,
+    checkIn,
+    checkOut,
+    checkInTime,
+    checkOutTime,
+    guests,
+    totalUSD,
+    totalLKR,
+    currency,
+    transactionId,
+  } = params;
+
+  const bookingRef = `SC-${bookingId.slice(-6).toUpperCase()}`;
+  const amountDisplay =
+    currency === 'LKR'
+      ? `LKR ${Math.round(totalLKR).toLocaleString('en-LK')}`
+      : `$${Number(totalUSD).toFixed(2)} USD`;
+
+  const subject = `Jungle Life Sigiriya — Booking Confirmed (${bookingRef})`;
+
+  const plainText = [
+    `Jungle Life — Sigiriya Reservation Confirmation`,
+    `Nature's Embrace • Sigiriya, Sri Lanka`,
+    ``,
+    `Ayubowan ${guestName},`,
+    ``,
+    `Thank you for your payment! Your stay at Jungle Life Sigiriya is now confirmed.`,
+    ``,
+    `  Booking Reference : ${bookingRef}`,
+    `  Payment Reference : ${transactionId || 'PayHere Verified'}`,
+    `  Cabana            : ${cabanaName}`,
+    `  Check-in          : ${checkIn} (${checkInTime})`,
+    `  Check-out         : ${checkOut} (${checkOutTime})`,
+    `  Guests            : ${guests} ${guests === 1 ? 'Guest' : 'Guests'}`,
+    `  Total Paid        : ${amountDisplay}`,
+    ``,
+    `We look forward to welcoming you to the tranquil forests of Sigiriya.`,
+    `For any pre-arrival requests, reply to this email or contact ${env.inquiryReceiverEmail}.`,
+  ].join('\n');
+
+  const html = `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 580px; margin: 0 auto; background: #FAF8F5; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden;">
+            <div style="background: #1B362D; color: #F5F2EB; padding: 26px 30px;">
+              <h1 style="margin: 0; font-family: Georgia, serif; font-size: 24px; letter-spacing: 0.12em; text-transform: uppercase;">JUNGLE LIFE</h1>
+              <p style="margin: 4px 0 0; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: #C88A55;">Nature's Embrace &bull; Sigiriya, Sri Lanka</p>
+            </div>
+            <div style="padding: 28px 30px; color: #1B362D;">
+              <div style="display: inline-block; padding: 5px 12px; border-radius: 999px; background: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 14px;">
+                Reservation Confirmed &amp; Paid
+              </div>
+              <p style="margin: 0 0 12px; font-size: 15px;">Ayubowan <strong>${escapeHtml(guestName)}</strong>,</p>
+              <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.6; color: #525B56;">
+                Thank you for completing your payment via PayHere. Your eco-luxury sanctuary dates are now locked and confirmed.
+              </p>
+
+              <div style="background: #FFFFFF; border: 1px solid #E5DFD5; border-radius: 12px; padding: 18px 20px; margin-bottom: 20px;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                  <tr>
+                    <td style="padding: 6px 0; color: #6B7280; width: 40%;">Booking Reference</td>
+                    <td style="padding: 6px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: #1B362D;">${escapeHtml(bookingRef)}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; color: #6B7280;">PayHere Payment ID</td>
+                    <td style="padding: 6px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; color: #065F46;">${escapeHtml(transactionId || 'Verified')}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; color: #6B7280;">Cabana</td>
+                    <td style="padding: 6px 0; font-weight: 600; color: #1B362D;">${escapeHtml(cabanaName)}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; color: #6B7280;">Check-in</td>
+                    <td style="padding: 6px 0; font-weight: 600; color: #1B362D;">${escapeHtml(checkIn)} <span style="font-weight: 400; color: #6B7280;">(${escapeHtml(checkInTime)})</span></td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; color: #6B7280;">Check-out</td>
+                    <td style="padding: 6px 0; font-weight: 600; color: #1B362D;">${escapeHtml(checkOut)} <span style="font-weight: 400; color: #6B7280;">(${escapeHtml(checkOutTime)})</span></td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; color: #6B7280;">Guests</td>
+                    <td style="padding: 6px 0; font-weight: 600; color: #1B362D;">${guests} ${guests === 1 ? 'Guest' : 'Guests'}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 10px 0 4px; border-top: 1px solid #E5DFD5; color: #6B7280; font-weight: 600;">Total Paid</td>
+                    <td style="padding: 10px 0 4px; border-top: 1px solid #E5DFD5; font-size: 16px; font-weight: 700; color: #1B362D;">${escapeHtml(amountDisplay)}</td>
+                  </tr>
+                </table>
+              </div>
+
+              <p style="margin: 0; font-size: 12px; color: #6B7280; line-height: 1.55;">
+                If you have arrival notes, dietary preferences, or transfer requests, reply directly to this email or write to <a href="mailto:${escapeHtml(env.inquiryReceiverEmail)}" style="color: #8F5732; font-weight: 600; text-decoration: none;">${escapeHtml(env.inquiryReceiverEmail)}</a>.
+              </p>
+            </div>
+          </div>
+        `;
+
+  if (isResendConfigured()) {
+    try {
+      await sendViaResendApi({
+        from: env.smtpFrom,
+        to: toEmail,
+        replyTo: env.inquiryReceiverEmail,
+        subject,
+        text: plainText,
+        html,
+      });
+
+      return { deliveredVia: 'resend' };
+    } catch (err) {
+      console.error(
+        '[Jungle Life Bookings] Resend confirmation email failed; falling back to console log:',
+        err
+      );
+    }
+  } else if (isSmtpConfigured()) {
+    try {
+      const transporter = getSmtpTransporter();
+      await transporter.sendMail({
+        from: env.smtpFrom,
+        to: toEmail,
+        replyTo: env.inquiryReceiverEmail,
+        subject,
+        text: plainText,
+        html,
+      });
+
+      return { deliveredVia: 'smtp' };
+    } catch (err) {
+      console.error(
+        '[Jungle Life Bookings] SMTP confirmation email failed; falling back to console log:',
+        err
+      );
+    }
+  }
+
+  console.log('\n==============================================================');
+  console.log('[Jungle Life Bookings] BOOKING CONFIRMATION EMAIL (CONSOLE)');
+  console.log(`  To             : ${guestName} <${toEmail}>`);
+  console.log(`  Booking Ref    : ${bookingRef}`);
+  console.log(`  Transaction ID : ${transactionId}`);
+  console.log(`  Cabana         : ${cabanaName}`);
+  console.log(`  Dates          : ${checkIn} -> ${checkOut}`);
+  console.log(`  Total Paid     : ${amountDisplay}`);
+  console.log('==============================================================\n');
+
+  return { deliveredVia: 'console' };
+};

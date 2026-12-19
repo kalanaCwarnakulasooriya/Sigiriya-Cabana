@@ -49,17 +49,24 @@ export const env = {
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
   corsOrigins: parseOrigins(process.env.CORS_ORIGIN),
   frontendUrl: (
-    process.env.FRONTEND_URL ||
-    parseOrigins(process.env.CORS_ORIGIN)[0] ||
-    'http://localhost:5173'
+    process.env.FRONTEND_URL || 'https://junglelifesigiriya.com'
   ).replace(/\/+$/, ''),
   maxUploadSizeBytes:
     parsePort(process.env.MAX_UPLOAD_SIZE_MB, 5) * 1024 * 1024,
   uploadsDir: path.resolve(process.cwd(), 'uploads'),
-  paymentProvider: (process.env.PAYMENT_PROVIDER || 'sandbox').toLowerCase(),
-  payhereMerchantId: process.env.PAYHERE_MERCHANT_ID || '',
-  payhereMerchantSecret: process.env.PAYHERE_MERCHANT_SECRET || '',
+  paymentProvider: (
+    (process.env.PAYMENT_PROVIDER || 'sandbox').trim().toLowerCase() ===
+    'payhere'
+      ? 'payhere'
+      : 'sandbox'
+  ) as 'payhere' | 'sandbox',
+  payhereMerchantId: (process.env.PAYHERE_MERCHANT_ID || '').trim(),
+  payhereMerchantSecret: (process.env.PAYHERE_MERCHANT_SECRET || '').trim(),
   payhereSandbox: process.env.PAYHERE_SANDBOX !== 'false',
+  payhereNotifyUrl: (
+    process.env.PAYHERE_NOTIFY_URL ||
+    'https://jungle-life-api.onrender.com/api/bookings/payment/notify'
+  ).trim(),
   stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
   adminDefaultEmail:
     process.env.ADMIN_EMAIL || 'support@junglelifesigiriya.com',
