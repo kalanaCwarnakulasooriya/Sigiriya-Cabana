@@ -8,6 +8,7 @@ import {
   Mail,
   MapPin,
   MessageCircle,
+  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/common/BrandLogo';
@@ -238,8 +239,46 @@ export function Footer() {
           </div>
         </div>
 
+        {/* Legal & PayHere Compliance Policy Links */}
+        <div className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs lg:flex-row">
+          <nav
+            aria-label="Legal policies"
+            className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-medium text-cream/85 lg:justify-start"
+          >
+            <Link
+              to="/terms"
+              className="underline-offset-4 transition-colors hover:text-gold-light hover:underline"
+            >
+              Terms &amp; Conditions
+            </Link>
+            <span aria-hidden="true" className="text-gold/40">
+              &bull;
+            </span>
+            <Link
+              to="/refund-policy"
+              className="underline-offset-4 transition-colors hover:text-gold-light hover:underline"
+            >
+              Cancellation &amp; Refund Policy
+            </Link>
+            <span aria-hidden="true" className="text-gold/40">
+              &bull;
+            </span>
+            <Link
+              to="/privacy-policy"
+              className="underline-offset-4 transition-colors hover:text-gold-light hover:underline"
+            >
+              Privacy Policy
+            </Link>
+          </nav>
+
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-gold-light/85">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-terracotta-300" />
+            Online Payments Secured via PayHere
+          </span>
+        </div>
+
         {/* Sleek Compact Bottom Bar */}
-        <div className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-5 text-center text-xs text-cream/60 lg:flex-row lg:text-left">
+        <div className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-4 text-center text-xs text-cream/60 lg:flex-row lg:text-left">
           <p className="shrink-0">
             &copy; {new Date().getFullYear()} Jungle Life. All rights reserved.
           </p>

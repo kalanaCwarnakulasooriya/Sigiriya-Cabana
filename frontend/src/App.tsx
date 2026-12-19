@@ -17,6 +17,7 @@ import {
   RoleProtectedRoute,
 } from '@/components/admin/ProtectedAdminRoute';
 import { Home } from '@/pages/Home';
+import { LegalPolicyPage } from '@/pages/LegalPolicyPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 
 // Code-split admin console so public guests only load the resort experience
@@ -78,6 +79,9 @@ const PUBLIC_SITE_TITLE = 'Jungle Life | Eco-Luxury Sanctuary in Sigiriya';
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': PUBLIC_SITE_TITLE,
+  '/terms': 'Terms & Conditions | Jungle Life — Sigiriya',
+  '/refund-policy': 'Cancellation & Refund Policy | Jungle Life — Sigiriya',
+  '/privacy-policy': 'Privacy Policy | Jungle Life — Sigiriya',
   '/admin/login': 'Admin Sign In | Jungle Life — Sigiriya',
   '/admin': 'Dashboard | Jungle Life Admin',
   '/admin/cabanas': 'Cabanas | Jungle Life Admin',
@@ -121,6 +125,18 @@ export function App() {
                   {/* Public Eco-Luxury Resort Website */}
                   <Route element={<PublicLayout />}>
                     <Route path="/" element={<Home />} />
+                    <Route
+                      path="/terms"
+                      element={<LegalPolicyPage policy="terms" />}
+                    />
+                    <Route
+                      path="/refund-policy"
+                      element={<LegalPolicyPage policy="refund" />}
+                    />
+                    <Route
+                      path="/privacy-policy"
+                      element={<LegalPolicyPage policy="privacy" />}
+                    />
                     <Route path="*" element={<NotFoundPage />} />
                   </Route>
 
