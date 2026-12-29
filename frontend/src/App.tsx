@@ -75,14 +75,16 @@ function RouteLoadingFallback() {
   );
 }
 
-const PUBLIC_SITE_TITLE = 'Jungle Life | Eco-Luxury Sanctuary in Sigiriya';
+const SITE_ORIGIN = 'https://junglelifesigiriya.com';
+const PUBLIC_SITE_TITLE =
+  'Jungle Life Sigiriya | Eco-Luxury Forest Cabanas in Sigiriya, Sri Lanka';
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': PUBLIC_SITE_TITLE,
-  '/terms': 'Terms & Conditions | Jungle Life — Sigiriya',
-  '/refund-policy': 'Cancellation & Refund Policy | Jungle Life — Sigiriya',
-  '/privacy-policy': 'Privacy Policy | Jungle Life — Sigiriya',
-  '/admin/login': 'Admin Sign In | Jungle Life — Sigiriya',
+  '/terms': 'Terms & Conditions | Jungle Life Sigiriya',
+  '/refund-policy': 'Cancellation & Refund Policy | Jungle Life Sigiriya',
+  '/privacy-policy': 'Privacy Policy | Jungle Life Sigiriya',
+  '/admin/login': 'Admin Sign In | Jungle Life Sigiriya',
   '/admin': 'Dashboard | Jungle Life Admin',
   '/admin/cabanas': 'Cabanas | Jungle Life Admin',
   '/admin/bookings': 'Bookings & Calendar | Jungle Life Admin',
@@ -92,6 +94,13 @@ const ROUTE_TITLES: Record<string, string> = {
   '/admin/settings': 'Settings | Jungle Life Admin',
   '/admin/security': 'Users & Security | Jungle Life Admin',
 };
+
+const PUBLIC_CANONICAL_PATHS = new Set([
+  '/',
+  '/terms',
+  '/refund-policy',
+  '/privacy-policy',
+]);
 
 function RouteTitleSync() {
   const { pathname } = useLocation();
@@ -106,7 +115,26 @@ function RouteTitleSync() {
       ROUTE_TITLES[normalizedPath] ??
       (normalizedPath.startsWith('/admin')
         ? 'Property Console | Jungle Life Admin'
-        : 'Page Not Found | Jungle Life');
+        : 'Page Not Found | Jungle Life Sigiriya');
+
+    const canonicalLink = document.querySelector<HTMLLinkElement>(
+      'link[rel="canonical"]'
+    );
+    if (canonicalLink && PUBLIC_CANONICAL_PATHS.has(normalizedPath)) {
+      canonicalLink.href =
+        normalizedPath === '/'
+          ? `${SITE_ORIGIN}/`
+          : `${SITE_ORIGIN}${normalizedPath}`;
+    }
+
+    const robotsMeta = document.querySelector<HTMLMetaElement>(
+      'meta[name="robots"]'
+    );
+    if (robotsMeta) {
+      robotsMeta.content = normalizedPath.startsWith('/admin')
+        ? 'noindex, nofollow'
+        : 'index, follow';
+    }
   }, [pathname]);
 
   return null;
