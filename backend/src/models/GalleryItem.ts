@@ -46,10 +46,9 @@ export const DEFAULT_GALLERY_ITEMS: Omit<
   'createdAt' | 'updatedAt'
 >[] = [
   {
-    title: 'Kumbuk Forest Cabana — Reclaimed Teak Bedroom',
+    title: 'Kumbuk Forest Cabana - Exterior Front',
     category: 'Cabana',
-    imageUrl:
-      'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=80',
+    imageUrl: '/images/cabanas/kumbuk-exterior-front.jpg',
     isVisible: true,
     sortOrder: 0,
   },
@@ -68,9 +67,9 @@ export const DEFAULT_GALLERY_ITEMS: Omit<
     sortOrder: 2,
   },
   {
-    title: 'Kumbuk Forest Cabana — Ground-Level Timber Interior',
+    title: 'Kumbuk Forest Cabana - Exterior Side',
     category: 'Cabana',
-    imageUrl: '/images/kandalama-treehouse-interior.jpg',
+    imageUrl: '/images/cabanas/kumbuk-exterior-angle.jpg',
     isVisible: true,
     sortOrder: 3,
   },
@@ -89,10 +88,9 @@ export const DEFAULT_GALLERY_ITEMS: Omit<
     sortOrder: 5,
   },
   {
-    title: 'Kumbuk Forest Cabana — Private Forest Plunge Pool',
+    title: 'Kumbuk Forest Cabana - Luxury Bedroom Interior',
     category: 'Cabana',
-    imageUrl:
-      'https://images.unsplash.com/photo-1675657144236-37e527572cae?auto=format&fit=crop&w=1400&q=80',
+    imageUrl: '/images/cabanas/kumbuk-interior.jpg',
     isVisible: true,
     sortOrder: 6,
   },

@@ -609,7 +609,9 @@ export function EditCabanaModal({
                               {img.startsWith('/uploads/') ||
                               img.includes('res.cloudinary.com/')
                                 ? 'Uploaded'
-                                : 'External URL'}
+                                : img.startsWith('/images/')
+                                  ? 'Site Asset'
+                                  : 'External URL'}
                             </span>
                           )}
                           <button
