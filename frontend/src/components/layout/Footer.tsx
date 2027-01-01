@@ -45,6 +45,12 @@ export function Footer() {
   const location = useLocation();
   const navigate = useNavigate();
 
+  const rawViteEnablePayHere = import.meta.env.VITE_ENABLE_PAYHERE;
+  const isPayHereEnabled =
+    rawViteEnablePayHere !== undefined
+      ? rawViteEnablePayHere === 'true'
+      : Boolean(settings.enablePayHere);
+
   const conciergeLines = [
     {
       id: 'reservations',
@@ -286,7 +292,9 @@ export function Footer() {
 
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-gold-light/85">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-terracotta-300" />
-            Online Payments Secured via PayHere
+            {isPayHereEnabled
+              ? 'Online Payments Secured via PayHere'
+              : 'Direct Reservations · Pay at Property or Bank Transfer'}
           </span>
         </div>
 

@@ -13,11 +13,12 @@ import {
   updateBookingStatus,
 } from '../controllers/bookingController';
 import { authenticateAdmin, requireRole } from '../middleware/auth';
+import { optionalPaymentSlipUpload } from '../middleware/upload';
 
 const router = Router();
 
 // Public routes
-router.post('/', createBooking);
+router.post('/', optionalPaymentSlipUpload, createBooking);
 router.post('/payment/notify', handlePayHereNotify);
 router.get('/payment/status/:id', getBookingPaymentStatus);
 router.get('/unavailable/:cabanaId', getUnavailableDates);

@@ -3,10 +3,21 @@ import mongoose, { Document, Model, Schema } from 'mongoose';
 export const BOOKING_STATUSES = ['Pending', 'Confirmed', 'Cancelled'] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
-export const PAYMENT_STATUSES = ['paid', 'pending', 'unpaid'] as const;
+export const PAYMENT_STATUSES = [
+  'paid',
+  'pending',
+  'unpaid',
+  'PENDING_CONFIRMATION',
+  'SLIP_UPLOADED_PENDING_VERIFICATION',
+] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
-export const PAYMENT_METHODS = ['card', 'pay_at_property'] as const;
+export const PAYMENT_METHODS = [
+  'card',
+  'pay_at_property',
+  'PAY_AT_PROPERTY',
+  'BANK_TRANSFER',
+] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export const CURRENCIES = ['USD', 'LKR'] as const;
@@ -23,6 +34,7 @@ export interface IBookingAddOn {
 }
 
 export interface IBooking {
+  bookingReference?: string;
   cabanaId: mongoose.Types.ObjectId;
   guestName: string;
   guestEmail: string;
@@ -43,6 +55,12 @@ export interface IBooking {
   transactionId: string;
   cardBrand: string;
   cardLast4: string;
+  paymentSlipUrl?: string;
+  paymentSlipFilename?: string;
+  paymentSlipMimeType?: string;
+  amountPaidUSD?: number;
+  amountPaidLKR?: number;
+  paymentVerifiedAt?: Date | null;
   isManualBlock: boolean;
   notes: string;
   createdAt?: Date;
@@ -79,6 +97,14 @@ const addOnSchema = new Schema<IBookingAddOn>(
 
 const bookingSchema = new Schema<IBookingDocument>(
   {
+    bookingReference: {
+      type: String,
+      trim: true,
+      unique: true,
+      sparse: true,
+      index: true,
+      maxlength: [32, 'Booking reference cannot exceed 32 characters'],
+    },
     cabanaId: {
       type: Schema.Types.ObjectId,
       ref: 'Cabana',
@@ -187,18 +213,20 @@ const bookingSchema = new Schema<IBookingDocument>(
       type: String,
       enum: {
         values: PAYMENT_STATUSES,
-        message: 'Payment status must be paid, pending, or unpaid',
+        message:
+          'Payment status must be paid, pending, unpaid, PENDING_CONFIRMATION, or SLIP_UPLOADED_PENDING_VERIFICATION',
       },
-      default: 'unpaid',
+      default: 'PENDING_CONFIRMATION',
       index: true,
     },
     paymentMethod: {
       type: String,
       enum: {
         values: PAYMENT_METHODS,
-        message: 'Payment method must be card or pay_at_property',
+        message:
+          'Payment method must be PAY_AT_PROPERTY, BANK_TRANSFER, card, or pay_at_property',
       },
-      default: 'pay_at_property',
+      default: 'PAY_AT_PROPERTY',
     },
     transactionId: {
       type: String,
@@ -217,6 +245,38 @@ const bookingSchema = new Schema<IBookingDocument>(
       trim: true,
       default: '',
       maxlength: [4, 'Card last 4 digits cannot exceed 4 characters'],
+    },
+    paymentSlipUrl: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [1000, 'Payment slip URL cannot exceed 1000 characters'],
+    },
+    paymentSlipFilename: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [260, 'Payment slip filename cannot exceed 260 characters'],
+    },
+    paymentSlipMimeType: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [100, 'Payment slip MIME type cannot exceed 100 characters'],
+    },
+    amountPaidUSD: {
+      type: Number,
+      default: 0,
+      min: [0, 'Amount paid USD cannot be negative'],
+    },
+    amountPaidLKR: {
+      type: Number,
+      default: 0,
+      min: [0, 'Amount paid LKR cannot be negative'],
+    },
+    paymentVerifiedAt: {
+      type: Date,
+      default: null,
     },
     isManualBlock: {
       type: Boolean,

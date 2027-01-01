@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
@@ -14,17 +23,21 @@ import {
   Coffee,
   Copy,
   CreditCard,
+  Download,
+  FileText,
   Info,
+  Landmark,
   Loader2,
   Lock,
   Mail,
   MessageCircle,
   Mountain,
   Phone,
-  Printer,
   RotateCcw,
   ShieldCheck,
   Sparkles,
+  Trash2,
+  Upload,
   User,
   Users,
   UtensilsCrossed,
@@ -32,10 +45,9 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import {
-  JUNGLE_LIFE_EMBLEM_PATH,
-  JUNGLE_LIFE_EMBLEM_VIEWBOX,
-} from '@/components/common/BrandLogo';
+import { BookingDocumentTemplate } from '@/components/BookingDocumentTemplate';
+import { BrandLogo } from '@/components/common/BrandLogo';
+import { downloadElementAsPdf } from '@/utils/bookingPdf';
 import {
   createGuestBooking,
   fetchBookableExperiences,
@@ -74,6 +86,67 @@ import type {
 } from '@/types';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const BANK_TRANSFER_DETAILS = {
+  accountName: 'N P K C Warnakulasooriya',
+  accountNumber: '232020053173',
+  branch: 'Anuradhapura New Town',
+  reservationsEmail: 'reservations@junglelifesigiriya.com',
+  whatsappNumber: '94719524213',
+  whatsappDisplay: '+94 71 952 4213',
+} as const;
+
+const CANCELLATION_POLICY_NOTE =
+  'Free cancellation up to 3 days before arrival.';
+
+const PAYMENT_SLIP_MAX_BYTES = 5 * 1024 * 1024; // 5MB
+const PAYMENT_SLIP_ALLOWED_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+]);
+const PAYMENT_SLIP_ALLOWED_EXTENSIONS = [
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.pdf',
+];
+
+const formatFileSize = (bytes: number): string => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+};
+
+const formatUsdSimple = (amountUSD: number): string => {
+  const formatted = new Intl.NumberFormat('en-US', {
+    maximumFractionDigits: Number.isInteger(amountUSD) ? 0 : 2,
+  }).format(amountUSD);
+  return `$${formatted}`;
+};
+
+const formatApproxLkr = (amountLKR: number): string => {
+  const formatted = new Intl.NumberFormat('en-LK', {
+    maximumFractionDigits: 0,
+  }).format(Math.round(amountLKR));
+  return `LKR ${formatted}`;
+};
+
+const getPaymentMethodDisplayName = (method?: PaymentMethod): string => {
+  if (method === 'BANK_TRANSFER') {
+    return 'Bank Transfer (50% or Full Advance)';
+  }
+  if (method === 'PAY_AT_PROPERTY' || method === 'pay_at_property') {
+    return 'Pay at Property (Cash in LKR or USD on arrival)';
+  }
+  if (method === 'card') {
+    return 'Online Card Payment';
+  }
+  return 'Pay at Property';
+};
 
 const EARLY_CHECK_IN_FEE_USD = 20;
 const LATE_CHECK_OUT_FEE_USD = 20;
@@ -189,14 +262,6 @@ const validateCardFields = (params: {
   return null;
 };
 
-const escapeHtml = (value: string): string =>
-  value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-
 interface ConfirmedReceiptMeta {
   cabanaName: string;
   checkIn: string;
@@ -237,15 +302,28 @@ const getPrimaryCabanaImage = (cabana: Cabana): string => {
   return cabana.images.find((img) => Boolean(img && img.trim())) || '';
 };
 
-export function BookingModal() {
+export interface BookingModalProps {
+  /** When true, renders directly as the dedicated `/book` full-screen page route. */
+  standalone?: boolean;
+}
+
+export function BookingModal({ standalone = false }: BookingModalProps = {}) {
+  const navigate = useNavigate();
   const {
-    isOpen,
+    isOpen: contextIsOpen,
     prefill,
     draft,
-    closeBookingModal,
+    closeBookingModal: closeModalContext,
     saveDraft,
     clearDraft,
   } = useBookingModal();
+  const isOpen = standalone || contextIsOpen;
+  const closeBookingModal = useCallback(() => {
+    closeModalContext();
+    if (standalone) {
+      navigate('/');
+    }
+  }, [closeModalContext, standalone, navigate]);
   const { currency, usdToLkrRate, formatPrice, getPriceParts, convertUsdToLkr } =
     useCurrency();
   const { settings } = useSettings();
@@ -289,8 +367,16 @@ export function BookingModal() {
   const [currentStep, setCurrentStep] = useState<1 | 2>(1);
   const modalScrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Online Card / Property Payment State (never persisted to sessionStorage)
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card');
+  const rawViteEnablePayHere = import.meta.env.VITE_ENABLE_PAYHERE;
+  const isPayHereEnabled =
+    rawViteEnablePayHere !== undefined
+      ? rawViteEnablePayHere === 'true'
+      : Boolean(settings.enablePayHere);
+
+  // Online Card / Property / Bank Transfer Payment State (never persisted to sessionStorage)
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(() =>
+    isPayHereEnabled ? 'card' : 'PAY_AT_PROPERTY'
+  );
   const [cardholderName, setCardholderName] = useState<string>('');
   const [cardNumber, setCardNumber] = useState<string>('');
   const [cardExpiry, setCardExpiry] = useState<string>('');
@@ -305,10 +391,26 @@ export function BookingModal() {
   const [confirmedMeta, setConfirmedMeta] =
     useState<ConfirmedReceiptMeta | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
+  const [copiedBankField, setCopiedBankField] = useState<
+    'accountNumber' | 'all' | null
+  >(null);
+
+  // Bank Transfer Payment Slip Upload State (max 5MB, JPG/PNG/WebP/PDF)
+  const [paymentSlipFile, setPaymentSlipFile] = useState<File | null>(null);
+  const [paymentSlipPreviewUrl, setPaymentSlipPreviewUrl] = useState<
+    string | null
+  >(null);
+  const [paymentSlipError, setPaymentSlipError] = useState<string | null>(null);
+  const slipInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Direct PDF Export State
+  const pdfTemplateRef = useRef<HTMLDivElement | null>(null);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   const isPayHereMode =
-    settings.paymentProvider === 'payhere' ||
-    import.meta.env.VITE_PAYMENT_PROVIDER === 'payhere';
+    isPayHereEnabled &&
+    (settings.paymentProvider === 'payhere' ||
+      import.meta.env.VITE_PAYMENT_PROVIDER === 'payhere');
 
   const pendingPayHereSessionRef = useRef<{
     signature: string;
@@ -343,8 +445,12 @@ export function BookingModal() {
     setConfirmedMeta(null);
     setFormError(null);
     setCopiedRef(false);
+    setCopiedBankField(null);
+    setPaymentSlipFile(null);
+    setPaymentSlipError(null);
+    setIsDownloadingPdf(false);
     setOpenPicker(null);
-    setPaymentMethod('card');
+    setPaymentMethod(isPayHereEnabled ? 'card' : 'PAY_AT_PROPERTY');
     setCardholderName('');
     setCardNumber('');
     setCardExpiry('');
@@ -426,7 +532,9 @@ export function BookingModal() {
 
     void loadModalData();
 
-    document.body.style.overflow = 'hidden';
+    if (!standalone) {
+      document.body.style.overflow = 'hidden';
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeBookingModal();
     };
@@ -434,10 +542,74 @@ export function BookingModal() {
 
     return () => {
       cancelled = true;
-      document.body.style.overflow = '';
+      if (!standalone) {
+        document.body.style.overflow = '';
+      }
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen, prefill, closeBookingModal]);
+  }, [isOpen, prefill, closeBookingModal, standalone]);
+
+  // Manage object URL lifecycle for uploaded payment slip image preview
+  useEffect(() => {
+    if (!paymentSlipFile || !paymentSlipFile.type.startsWith('image/')) {
+      setPaymentSlipPreviewUrl(null);
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(paymentSlipFile);
+    setPaymentSlipPreviewUrl(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [paymentSlipFile]);
+
+  const handlePaymentSlipSelect = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    // Reset input value so re-selecting the same file still fires onChange
+    e.target.value = '';
+    if (!file) return;
+
+    const lowerName = file.name.toLowerCase();
+    const hasValidExt = PAYMENT_SLIP_ALLOWED_EXTENSIONS.some((ext) =>
+      lowerName.endsWith(ext)
+    );
+    const hasValidMime =
+      PAYMENT_SLIP_ALLOWED_MIME_TYPES.has(file.type) ||
+      (!file.type && hasValidExt);
+
+    if (!hasValidMime || !hasValidExt) {
+      setPaymentSlipError(
+        'Unsupported file format. Please upload a JPG, PNG, WebP image or PDF file.'
+      );
+      return;
+    }
+
+    if (file.size > PAYMENT_SLIP_MAX_BYTES) {
+      setPaymentSlipError(
+        `File is too large (${formatFileSize(file.size)}). Maximum allowed size is 5MB.`
+      );
+      return;
+    }
+
+    setPaymentSlipError(null);
+    setFormError(null);
+    setPaymentSlipFile(file);
+  };
+
+  const handleRemovePaymentSlip = () => {
+    setPaymentSlipFile(null);
+    setPaymentSlipError(null);
+    if (slipInputRef.current) {
+      slipInputRef.current.value = '';
+    }
+  };
+
+  // Ensure card option is never active when PayHere is disabled via env flag
+  useEffect(() => {
+    if (!isPayHereEnabled && paymentMethod === 'card') {
+      setPaymentMethod('PAY_AT_PROPERTY');
+    }
+  }, [isPayHereEnabled, paymentMethod]);
 
   // Continuously persist in-progress booking draft to sessionStorage while editing
   useEffect(() => {
@@ -507,6 +679,14 @@ export function BookingModal() {
   const effectiveMaxGuests = Math.min(2, Math.max(1, selectedCabana?.maxGuests ?? 2));
 
   useEffect(() => {
+    if (paymentMethod === 'BANK_TRANSFER' && !paymentSlipFile) {
+      const slipMsg =
+        'Please upload your bank transfer payment slip (JPG, PNG, WebP, or PDF, max 5MB) before confirming.';
+      setPaymentSlipError(slipMsg);
+      setFormError(slipMsg);
+      return;
+    }
+
     if (!selectedCabana) return;
     if (guests > effectiveMaxGuests) {
       setGuests(effectiveMaxGuests);
@@ -738,6 +918,10 @@ export function BookingModal() {
   };
 
   const scrollModalToTop = () => {
+    if (standalone) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     modalScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -783,6 +967,8 @@ export function BookingModal() {
     setCardNumber('');
     setCardExpiry('');
     setCardCvc('');
+    setPaymentSlipFile(null);
+    setPaymentSlipError(null);
     setIsSubmitting(false);
   };
 
@@ -883,6 +1069,13 @@ export function BookingModal() {
       return;
     }
 
+    if (paymentMethod === 'card' && !isPayHereEnabled) {
+      setFormError(
+        'Online card payment is temporarily unavailable. Please choose Pay at Property or Bank Transfer.'
+      );
+      return;
+    }
+
     if (paymentMethod === 'card' && !isPayHereMode) {
       const cardError = validateCardFields({
         cardholderName,
@@ -894,6 +1087,14 @@ export function BookingModal() {
         setFormError(cardError);
         return;
       }
+    }
+
+    if (paymentMethod === 'BANK_TRANSFER' && !paymentSlipFile) {
+      const slipMsg =
+        'Please upload your bank transfer payment slip (JPG, PNG, WebP, or PDF, max 5MB) before confirming.';
+      setPaymentSlipError(slipMsg);
+      setFormError(slipMsg);
+      return;
     }
 
     if (!selectedCabana) return;
@@ -964,6 +1165,9 @@ export function BookingModal() {
         currency,
         exchangeRate: usdToLkrRate,
         paymentMethod,
+        ...(paymentMethod === 'BANK_TRANSFER' && paymentSlipFile
+          ? { paymentSlip: paymentSlipFile }
+          : {}),
         ...(paymentMethod === 'card' && !isPayHereMode
           ? {
               paymentDetails: {
@@ -977,7 +1181,7 @@ export function BookingModal() {
         notes: notes.trim(),
       });
 
-      if (result.payherePayload) {
+      if (isPayHereEnabled && result.payherePayload) {
         pendingPayHereSessionRef.current = {
           signature: sessionSignature,
           booking: result.booking,
@@ -1006,10 +1210,18 @@ export function BookingModal() {
   };
 
   const bookingReferenceId = confirmedBooking
-    ? `SC-${confirmedBooking._id.slice(-6).toUpperCase()}`
+    ? confirmedBooking.bookingReference ||
+      `#JL-${confirmedBooking._id.slice(-4).toUpperCase()}`
     : '';
 
   const isPaidOnlineConfirmation = confirmedBooking?.paymentStatus === 'paid';
+  const isBankTransferConfirmation =
+    confirmedBooking?.paymentMethod === 'BANK_TRANSFER' ||
+    confirmedBooking?.paymentStatus === 'SLIP_UPLOADED_PENDING_VERIFICATION';
+  const isPayAtPropertyConfirmation =
+    Boolean(confirmedBooking) &&
+    !isPaidOnlineConfirmation &&
+    !isBankTransferConfirmation;
 
   const handleCopyRef = async () => {
     if (!bookingReferenceId) return;
@@ -1022,283 +1234,206 @@ export function BookingModal() {
     }
   };
 
-  const handlePrintReceipt = () => {
-    if (!confirmedBooking) return;
+  const handleCopyBankDetails = async (mode: 'accountNumber' | 'all') => {
+    const textToCopy =
+      mode === 'accountNumber'
+        ? BANK_TRANSFER_DETAILS.accountNumber
+        : [
+            `Account Name: ${BANK_TRANSFER_DETAILS.accountName}`,
+            `Account Number: ${BANK_TRANSFER_DETAILS.accountNumber}`,
+            `Branch: ${BANK_TRANSFER_DETAILS.branch}`,
+          ].join('\n');
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      setCopiedBankField(mode);
+      setTimeout(() => setCopiedBankField(null), 2200);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
 
-    const meta = confirmedMeta;
-    const cabanaName =
-      meta?.cabanaName ||
+  const confirmationWhatsAppUrl = useMemo(() => {
+    if (!confirmedBooking) return '';
+    const roomName =
+      confirmedMeta?.cabanaName ||
       (typeof confirmedBooking.cabanaId === 'object'
         ? confirmedBooking.cabanaId.name
-        : selectedCabana?.name || 'Jungle Life — Sigiriya');
-    const receiptCheckIn = meta?.checkIn || confirmedBooking.checkIn.slice(0, 10);
-    const receiptCheckOut =
-      meta?.checkOut || confirmedBooking.checkOut.slice(0, 10);
-    const receiptNights =
-      meta?.nights ?? calculateNights(receiptCheckIn, receiptCheckOut);
-    const receiptCheckInTime =
-      confirmedBooking.checkInTime ||
-      meta?.checkInTime ||
-      DEFAULT_CHECK_IN_TIME;
-    const receiptCheckOutTime =
-      confirmedBooking.checkOutTime ||
-      meta?.checkOutTime ||
-      DEFAULT_CHECK_OUT_TIME;
-
-    const paidLabel = isPaidOnlineConfirmation
-      ? `Paid via ${meta?.cardBrand || confirmedBooking.cardBrand || 'Card'} •••• ${
-          meta?.cardLast4 || confirmedBooking.cardLast4 || '****'
-        }`
-      : 'Pay on Arrival / Bank Transfer';
-
-    const amountDisplay = formatPrice(
-      confirmedBooking.totalUSD,
-      confirmedBooking.totalLKR > 0 ? confirmedBooking.totalLKR : undefined
+        : selectedCabana?.name) ||
+      'Kumbuk Forest Cabana';
+    const checkInDisplay = formatReadableDate(
+      confirmedMeta?.checkIn || confirmedBooking.checkIn.slice(0, 10)
+    );
+    const checkOutDisplay = formatReadableDate(
+      confirmedMeta?.checkOut || confirmedBooking.checkOut.slice(0, 10)
+    );
+    const guestCount = confirmedBooking.adults + confirmedBooking.children;
+    const totalLkrVal =
+      confirmedBooking.totalLKR > 0
+        ? confirmedBooking.totalLKR
+        : convertUsdToLkr(confirmedBooking.totalUSD);
+    const totalFormatted = `${formatUsdSimple(confirmedBooking.totalUSD)} USD (approx. ${formatApproxLkr(totalLkrVal)})`;
+    const paymentMethodLabel = getPaymentMethodDisplayName(
+      confirmedBooking.paymentMethod
     );
 
-    const extraRows: string[] = [];
-    if (meta?.hasEarlyFee) {
-      extraRows.push(
-        `<tr><td>Early Check-in (Before 11:00 AM)</td><td style="text-align:right">${escapeHtml(
-          formatPrice(EARLY_CHECK_IN_FEE_USD, meta.earlyFeeLkr)
-        )}</td></tr>`
-      );
+    const lines = [
+      `Ayubowan Jungle Life Sigiriya! I have submitted a booking request:`,
+      ``,
+      `Booking Ref: ${bookingReferenceId}`,
+      `Room: ${roomName}`,
+      `Guest: ${confirmedBooking.guestName}`,
+      `Check-in: ${checkInDisplay}`,
+      `Check-out: ${checkOutDisplay}`,
+      `Guests: ${guestCount} ${guestCount === 1 ? 'Guest' : 'Guests'}`,
+      `Total Amount: ${totalFormatted}`,
+      `Payment Method: ${paymentMethodLabel}`,
+      ...(confirmedBooking.paymentMethod === 'BANK_TRANSFER'
+        ? [
+            ``,
+            `I have uploaded my bank transfer payment slip for verification.`,
+          ]
+        : []),
+    ];
+
+    return `https://wa.me/${BANK_TRANSFER_DETAILS.whatsappNumber}?text=${encodeURIComponent(
+      lines.join('\n')
+    )}`;
+  }, [
+    confirmedBooking,
+    confirmedMeta,
+    selectedCabana,
+    bookingReferenceId,
+    convertUsdToLkr,
+  ]);
+
+  const handleDownloadPdf = async () => {
+    if (!confirmedBooking || !pdfTemplateRef.current || isDownloadingPdf) {
+      return;
     }
-    if (meta?.hasLateFee) {
-      extraRows.push(
-        `<tr><td>Late Check-out (After 2:00 PM)</td><td style="text-align:right">${escapeHtml(
-          formatPrice(LATE_CHECK_OUT_FEE_USD, meta.lateFeeLkr)
-        )}</td></tr>`
+
+    setIsDownloadingPdf(true);
+    try {
+      const safeRef = bookingReferenceId.replace(/[^A-Za-z0-9_-]/g, '');
+      const filename = isPaidOnlineConfirmation
+        ? `Jungle-Life-Official-Receipt-${safeRef || 'Booking'}.pdf`
+        : `Jungle-Life-Booking-Summary-${safeRef || 'Booking'}.pdf`;
+
+      await downloadElementAsPdf(pdfTemplateRef.current, filename);
+    } catch {
+      setFormError(
+        'Unable to generate the PDF right now. Please try again in a moment.'
       );
-    }
-    confirmedBooking.addOns.forEach((addon) => {
-      extraRows.push(
-        `<tr><td>${escapeHtml(addon.name)}</td><td style="text-align:right">${escapeHtml(
-          formatPrice(addon.priceUSD, addon.priceLKR > 0 ? addon.priceLKR : undefined)
-        )}</td></tr>`
-      );
-    });
-
-    const receiptHtml = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>Jungle Life — Sigiriya Receipt — ${escapeHtml(bookingReferenceId)}</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1B362D; background: #FAF8F5; margin: 0; padding: 32px; }
-    .card { max-width: 680px; margin: 0 auto; background: #fff; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden; }
-    .header { background: #1B362D; color: #F5F2EB; padding: 28px 32px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-    .brand-lockup { display: flex; align-items: center; gap: 14px; }
-    .brand-emblem { width: 52px; height: auto; flex-shrink: 0; }
-    .brand { font-family: Georgia, serif; font-size: 22px; letter-spacing: 0.12em; text-transform: uppercase; margin: 0; color: #F5F2EB; }
-    .sub { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #C88A55; margin-top: 4px; }
-    .loc { font-size: 11px; color: #E3CC99; margin-top: 3px; opacity: 0.9; }
-    .badge { display: inline-block; padding: 6px 12px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; background: ${
-      isPaidOnlineConfirmation ? '#DCFCE7' : '#FEF3C7'
-    }; color: ${isPaidOnlineConfirmation ? '#166534' : '#92400E'}; }
-    .body { padding: 28px 32px; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid #EAE2D6; }
-    .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #6B7280; margin-bottom: 4px; }
-    .val { font-size: 14px; font-weight: 600; color: #1B362D; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 13px; }
-    td { padding: 8px 0; border-bottom: 1px solid #F3EFE8; }
-    .total-row td { border-bottom: none; border-top: 2px solid #1B362D; padding-top: 14px; font-size: 16px; font-weight: 700; }
-    .footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #EAE2D6; font-size: 11px; color: #6B7280; line-height: 1.6; }
-    @media print { body { background: #fff; padding: 0; } .card { border: none; } }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div class="header">
-      <div class="brand-lockup">
-        <svg class="brand-emblem" viewBox="${JUNGLE_LIFE_EMBLEM_VIEWBOX}" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <path d="${JUNGLE_LIFE_EMBLEM_PATH}" fill="#F5F2EB" fill-rule="evenodd" clip-rule="evenodd" />
-        </svg>
-        <div>
-          <h1 class="brand">Jungle Life</h1>
-          <div class="sub">Nature&rsquo;s Embrace</div>
-          <div class="loc">Jungle Life — Sigiriya &bull; Sri Lanka</div>
-        </div>
-      </div>
-      <span class="badge">${
-        isPaidOnlineConfirmation
-          ? 'Reservation Confirmed & Paid'
-          : 'Reservation Hold Received'
-      }</span>
-    </div>
-    <div class="body">
-      <div class="grid">
-        <div>
-          <div class="label">Booking Reference</div>
-          <div class="val mono">${escapeHtml(bookingReferenceId)}</div>
-        </div>
-        <div>
-          <div class="label">${
-            confirmedBooking.transactionId ? 'Transaction ID' : 'Booking Status'
-          }</div>
-          <div class="val mono">${escapeHtml(
-            confirmedBooking.transactionId || confirmedBooking.status
-          )}</div>
-        </div>
-        <div>
-          <div class="label">Guest Name</div>
-          <div class="val">${escapeHtml(confirmedBooking.guestName)}</div>
-          <div style="font-size:12px;color:#525B56;margin-top:2px">${escapeHtml(
-            confirmedBooking.guestEmail
-          )} &bull; ${escapeHtml(confirmedBooking.guestPhone)}</div>
-        </div>
-        <div>
-          <div class="label">Payment Method</div>
-          <div class="val">${escapeHtml(paidLabel)}</div>
-        </div>
-        <div>
-          <div class="label">Sanctuary</div>
-          <div class="val">${escapeHtml(cabanaName)}</div>
-          <div style="font-size:12px;color:#525B56;margin-top:2px">${
-            confirmedBooking.adults + confirmedBooking.children
-          } ${
-            confirmedBooking.adults + confirmedBooking.children === 1
-              ? 'Guest'
-              : 'Guests'
-          }</div>
-        </div>
-        <div>
-          <div class="label">Stay Dates (${receiptNights} ${
-            receiptNights === 1 ? 'Night' : 'Nights'
-          })</div>
-          <div class="val">${escapeHtml(formatReadableDate(receiptCheckIn))} &rarr; ${escapeHtml(
-            formatReadableDate(receiptCheckOut)
-          )}</div>
-          <div style="font-size:11px;color:#525B56;margin-top:2px">In: ${escapeHtml(
-            receiptCheckInTime
-          )}<br/>Out: ${escapeHtml(receiptCheckOutTime)}</div>
-        </div>
-      </div>
-
-      <table>
-        <tbody>
-          ${extraRows.join('')}
-          <tr>
-            <td>Morning Ceylon Bed Tea &amp; Private Parking</td>
-            <td style="text-align:right;color:#8F5732;font-weight:600">Complimentary</td>
-          </tr>
-          <tr class="total-row">
-            <td>${isPaidOnlineConfirmation ? 'Total Paid' : 'Total Estimated Amount'} (${escapeHtml(
-              confirmedBooking.currency
-            )})</td>
-            <td style="text-align:right">${escapeHtml(amountDisplay)}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div class="footer">
-        <strong>Jungle Life — Sigiriya</strong> &bull; ${escapeHtml(
-          settings.propertyAddress ||
-            'Sigiriya Sanctuary Road, Kimbissa, Sigiriya 21120, Sri Lanka'
-        )}<br/>
-        Email: ${escapeHtml(settings.contactEmail)} &bull; Direct Line: ${escapeHtml(
-          settings.whatsappNumber
-        )}<br/>
-        Issued on ${escapeHtml(new Date().toLocaleString())}
-      </div>
-    </div>
-  </div>
-  <script>
-    window.onload = function () { window.focus(); window.print(); };
-  </script>
-</body>
-</html>`;
-
-    const printWindow = window.open('', '_blank', 'width=820,height=920');
-    if (printWindow) {
-      printWindow.document.open();
-      printWindow.document.write(receiptHtml);
-      printWindow.document.close();
-    } else {
-      window.print();
+    } finally {
+      setIsDownloadingPdf(false);
     }
   };
 
   return (
     <AnimatePresence>
       {isOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
+        <motion.div
+          ref={modalScrollRef}
+          role={standalone ? 'main' : 'dialog'}
+          aria-modal={standalone ? undefined : true}
           aria-labelledby="booking-modal-heading"
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.22, ease: 'easeOut' }}
+          className={
+            standalone
+              ? 'flex min-h-screen w-full flex-col bg-[#FAF8F5] text-charcoal'
+              : 'fixed inset-0 z-50 flex min-h-screen w-full flex-col overflow-y-auto bg-[#FAF8F5] text-charcoal'
+          }
         >
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={closeBookingModal}
-            className="absolute inset-0 bg-forest-950/75 backdrop-blur-sm"
-          />
+          {/* Clean Sticky Top Bar */}
+          <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-[#FAF8F5]/95 backdrop-blur-md">
+            <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6 md:px-8">
+              <button
+                type="button"
+                onClick={closeBookingModal}
+                className="text-left focus:outline-none"
+                aria-label="Return to Jungle Life Sigiriya home"
+              >
+                <BrandLogo variant="dark" size="sm" />
+              </button>
 
-          {/* Modal Container */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 14 }}
-            transition={{ duration: 0.28, ease: 'easeOut' }}
-            className="relative z-10 flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-stone-200/80 bg-[#FAF8F5] shadow-2xl"
-          >
-            {/* Refined Modal Header with 2-Step Progress Stepper */}
-            <div className="border-b border-stone-200/70 bg-[#FAF8F5] px-6 py-4 lg:px-8">
-              <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-2 sm:gap-3">
+                {!confirmedBooking && (
+                  <CurrencySwitcher
+                    variant="dark"
+                    layoutGroupId="booking-modal-currency"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={closeBookingModal}
+                  className="hidden items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-forest transition-colors hover:border-[#C88A55]/60 hover:bg-cream-soft sm:inline-flex"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Back to Sanctuary
+                </button>
+                <button
+                  type="button"
+                  onClick={closeBookingModal}
+                  aria-label="Close booking view"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-forest transition-colors hover:border-[#C88A55]/60 hover:bg-cream-soft sm:h-10 sm:w-10"
+                >
+                  <X className="h-4 w-4 sm:h-5 sm:w-5" />
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* Spacious Full-Page Content Container (Single Natural Page Scrollbar) */}
+          <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 md:px-8 md:py-8">
+            {/* Page Heading & 2-Step Checkout Progress Stepper */}
+            <div className="mb-6 border-b border-stone-200/75 pb-5 md:mb-8">
+              <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                   <span className="eyebrow-label text-[10px]">
                     <Sparkles className="h-3 w-3" />
                     Direct Sanctuary Reservation
                   </span>
-                  <h2
+                  <h1
                     id="booking-modal-heading"
-                    className="mt-0.5 font-serif text-2xl font-medium text-forest sm:text-3xl"
+                    className="mt-1 font-serif text-3xl font-medium text-forest sm:text-4xl"
                   >
                     {confirmedBooking
                       ? isPaidOnlineConfirmation
                         ? 'Reservation Confirmed'
-                        : 'Reservation Hold Received'
+                        : 'Booking Request Received'
                       : currentStep === 1
                         ? 'Reserve Your Eco-Luxury Stay'
-                        : 'Review & Secure Payment'}
-                  </h2>
+                        : isPayHereEnabled
+                          ? 'Review & Secure Payment'
+                          : 'Review & Confirm Reservation'}
+                  </h1>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  {!confirmedBooking && (
-                    <CurrencySwitcher
-                      variant="dark"
-                      layoutGroupId="booking-modal-currency"
-                    />
+                {!confirmedBooking &&
+                  !isLoadingCabanas &&
+                  availableCabanas.length > 0 && (
+                    <span className="hidden rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/75 sm:inline-flex">
+                      Step {currentStep} of 2
+                    </span>
                   )}
-                  <button
-                    type="button"
-                    onClick={closeBookingModal}
-                    aria-label="Close booking modal"
-                    className="flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white text-forest transition-colors hover:border-[#C88A55]/50 hover:bg-cream-soft"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                </div>
               </div>
 
               {/* 2-Step Luxury Checkout Progress Indicator */}
-              {!confirmedBooking && !isLoadingCabanas && availableCabanas.length > 0 && (
-                <div
-                  aria-label="Booking progress"
-                  className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200/60 pt-3.5"
-                >
-                  <div className="flex flex-1 items-center gap-2 sm:gap-3">
+              {!confirmedBooking &&
+                !isLoadingCabanas &&
+                availableCabanas.length > 0 && (
+                  <div
+                    aria-label="Booking progress"
+                    className="mt-4 flex flex-wrap items-center gap-2 sm:gap-3"
+                  >
                     {/* Step 1 Pill */}
                     <button
                       type="button"
                       onClick={handleBackToDetails}
                       disabled={currentStep === 1}
-                      className={`group inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
+                      className={`group inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
                         currentStep === 1
                           ? 'bg-[#1B362D] text-cream shadow-sm'
                           : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
@@ -1323,7 +1458,7 @@ export function BookingModal() {
                     </button>
 
                     {/* Connector Track */}
-                    <div className="h-0.5 flex-1 min-w-[24px] max-w-[120px] overflow-hidden rounded-full bg-stone-200">
+                    <div className="h-0.5 min-w-[24px] max-w-[140px] flex-1 overflow-hidden rounded-full bg-stone-200">
                       <div
                         className={`h-full rounded-full bg-[#C88A55] transition-all duration-300 ${
                           currentStep === 2 ? 'w-full' : 'w-0'
@@ -1340,7 +1475,7 @@ export function BookingModal() {
                         }
                       }}
                       disabled={currentStep === 2}
-                      className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
+                      className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
                         currentStep === 2
                           ? 'bg-[#1B362D] text-cream shadow-sm'
                           : 'border border-stone-200 bg-white text-charcoal-muted hover:border-[#C88A55]/50 hover:text-forest'
@@ -1356,20 +1491,17 @@ export function BookingModal() {
                         2
                       </span>
                       <span className="whitespace-nowrap">
-                        2. Review &amp; Payment
+                        {isPayHereEnabled
+                          ? '2. Review & Payment'
+                          : '2. Review & Confirm'}
                       </span>
                     </button>
                   </div>
-
-                  <span className="hidden rounded-full border border-stone-200 bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/75 sm:inline-flex">
-                    Step {currentStep} of 2
-                  </span>
-                </div>
-              )}
+                )}
             </div>
 
-            {/* Scrollable Modal Content */}
-            <div ref={modalScrollRef} className="overflow-y-auto p-6 lg:p-8">
+            {/* Main Booking Flow Area */}
+            <div>
               {confirmedBooking && (confirmedMeta || selectedCabana) ? (
                 /* ===================== CONFIRMATION RECEIPT SCREEN ===================== */
                 <motion.div
@@ -1384,12 +1516,17 @@ export function BookingModal() {
                   {isPaidOnlineConfirmation ? (
                     <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-800">
                       <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                      RESERVATION CONFIRMED &amp; PAID
+                      VERIFIED / PAID
+                    </div>
+                  ) : isBankTransferConfirmation ? (
+                    <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-amber-900">
+                      <Clock className="h-3.5 w-3.5 text-amber-700" />
+                      PAYMENT SLIP RECEIVED &bull; PENDING VERIFICATION
                     </div>
                   ) : (
-                    <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-terracotta/30 bg-terracotta-50 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-terracotta-700">
-                      <Clock className="h-3.5 w-3.5 text-terracotta-600" />
-                      RESERVATION HOLD &bull; PAY ON ARRIVAL
+                    <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-800">
+                      <Clock className="h-3.5 w-3.5 text-emerald-700" />
+                      RESERVATION REQUEST RECEIVED &bull; AWAITING CONFIRMATION
                     </div>
                   )}
 
@@ -1401,23 +1538,41 @@ export function BookingModal() {
                       <>
                         Your stay at{' '}
                         <strong className="text-forest">
-                          {confirmedMeta?.cabanaName || selectedCabana?.name}
+                          {confirmedMeta?.cabanaName ||
+                            selectedCabana?.name ||
+                            'Kumbuk Forest Cabana'}
                         </strong>{' '}
-                        is instantly confirmed and your dates are now locked on
+                        is verified and confirmed. Your dates are now locked on
                         our sanctuary calendar.
+                      </>
+                    ) : isBankTransferConfirmation ? (
+                      <>
+                        We have received your bank transfer payment slip for{' '}
+                        <strong className="text-forest">
+                          {confirmedMeta?.cabanaName ||
+                            selectedCabana?.name ||
+                            'Kumbuk Forest Cabana'}
+                        </strong>
+                        . Our team is verifying your transfer and has emailed a
+                        summary to{' '}
+                        <span className="font-medium text-forest">
+                          {confirmedBooking.guestEmail}
+                        </span>
+                        .
                       </>
                     ) : (
                       <>
-                        We have placed a reservation hold for{' '}
+                        We have received your reservation request for{' '}
                         <strong className="text-forest">
-                          {confirmedMeta?.cabanaName || selectedCabana?.name}
+                          {confirmedMeta?.cabanaName ||
+                            selectedCabana?.name ||
+                            'Kumbuk Forest Cabana'}
                         </strong>
-                        . Our Sigiriya host will send your arrival &amp; bank
-                        transfer details to{' '}
+                        . A summary has been sent to{' '}
                         <span className="font-medium text-forest">
                           {confirmedBooking.guestEmail}
-                        </span>{' '}
-                        within 2 hours.
+                        </span>
+                        .
                       </>
                     )}
                   </p>
@@ -1534,10 +1689,15 @@ export function BookingModal() {
                                 '****'}
                             </span>
                           </p>
-                        ) : (
+                        ) : isBankTransferConfirmation ? (
                           <p className="mt-0.5 inline-flex items-center gap-1.5 font-semibold text-terracotta-700">
+                            <Landmark className="h-3.5 w-3.5 shrink-0" />
+                            <span>Bank Transfer (50% or Full Advance)</span>
+                          </p>
+                        ) : (
+                          <p className="mt-0.5 inline-flex items-center gap-1.5 font-semibold text-emerald-800">
                             <Banknote className="h-3.5 w-3.5 shrink-0" />
-                            <span>Pay on Arrival / Bank Transfer</span>
+                            <span>Pay at Property (Cash LKR / USD)</span>
                           </p>
                         )}
                       </div>
@@ -1588,78 +1748,206 @@ export function BookingModal() {
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between gap-3 pt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
                       <div>
                         <span className="font-semibold text-forest">
                           {isPaidOnlineConfirmation
                             ? 'Total Paid'
-                            : 'Total Estimated Amount'}
+                            : 'Total Amount'}
                         </span>
                         <p className="text-[11px] text-charcoal-muted">
                           Complimentary morning Ceylon bed tea &amp; free
                           private parking included
                         </p>
                       </div>
-                      <span className="shrink-0 whitespace-nowrap font-serif text-2xl font-semibold text-forest sm:text-3xl">
-                        {formatPrice(
-                          confirmedBooking.totalUSD,
-                          confirmedBooking.totalLKR > 0
-                            ? confirmedBooking.totalLKR
-                            : undefined
-                        )}
-                      </span>
+                      <div className="text-right">
+                        <span className="block shrink-0 whitespace-nowrap font-serif text-2xl font-semibold text-forest sm:text-3xl">
+                          {formatUsdSimple(confirmedBooking.totalUSD)} USD
+                        </span>
+                        <span className="block text-xs font-medium text-charcoal-muted">
+                          approx.{' '}
+                          {formatApproxLkr(
+                            confirmedBooking.totalLKR > 0
+                              ? confirmedBooking.totalLKR
+                              : convertUsdToLkr(confirmedBooking.totalUSD)
+                          )}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Confirmation Notice */}
+                  {/* Status Card — Split by Payment Method (No Bank Account Details Here) */}
                   <div className="mt-5 rounded-2xl border border-stone-200/80 bg-cream-soft px-5 py-4 text-left text-xs leading-relaxed text-charcoal-muted">
                     {isPaidOnlineConfirmation ? (
-                      <>
-                        <strong className="text-forest">
-                          Receipt &amp; Arrival Details:
-                        </strong>{' '}
-                        Keep your Booking Reference{' '}
-                        <span className="font-mono font-semibold text-forest">
-                          {bookingReferenceId}
-                        </span>{' '}
-                        for smooth check-in at Sigiriya Sanctuary Road,
-                        Kimbissa. A copy of your confirmation is registered
-                        under{' '}
-                        <span className="font-medium text-forest">
-                          {confirmedBooking.guestEmail}
-                        </span>
-                        .
-                      </>
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-800">
+                          Official Payment Verified
+                        </p>
+                        <p>
+                          Keep your Booking Reference{' '}
+                          <span className="font-mono font-semibold text-forest">
+                            {bookingReferenceId}
+                          </span>{' '}
+                          for smooth check-in at Sigiriya Sanctuary Road,
+                          Kimbissa. You can download your Official Payment
+                          Receipt PDF below.
+                        </p>
+                        <p className="font-medium text-forest">
+                          Policy: {CANCELLATION_POLICY_NOTE}
+                        </p>
+                      </div>
+                    ) : isBankTransferConfirmation ? (
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-amber-900 sm:text-sm">
+                            Payment Slip Received &mdash; Pending Verification
+                          </span>
+                          <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900">
+                            Pending Verification
+                          </span>
+                        </div>
+                        {confirmedBooking.paymentSlipFilename && (
+                          <div className="inline-flex max-w-full items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-[11px] font-medium text-forest">
+                            <FileText className="h-3.5 w-3.5 shrink-0 text-terracotta-600" />
+                            <span className="truncate">
+                              Uploaded slip:{' '}
+                              {confirmedBooking.paymentSlipFilename}
+                            </span>
+                          </div>
+                        )}
+                        <p>
+                          Your bank transfer slip has been sent to our
+                          reservations team for verification against our bank
+                          statement. Once verified, we will confirm your booking
+                          and issue your Official Payment Receipt via email.
+                        </p>
+                        <p className="font-medium text-forest">
+                          Policy: {CANCELLATION_POLICY_NOTE}
+                        </p>
+                      </div>
                     ) : (
-                      <>
-                        <strong className="text-forest">Next Steps:</strong> No
-                        online card charge was made today. Our team will review
-                        your reservation hold and email confirmation &amp;
-                        settlement instructions to{' '}
-                        <span className="font-medium text-forest">
-                          {confirmedBooking.guestEmail}
-                        </span>
-                        .
-                      </>
+                      <div className="space-y-2">
+                        <p className="text-xs font-bold text-forest sm:text-sm">
+                          Reservation Request Received &mdash; Awaiting
+                          Confirmation
+                        </p>
+                        <p>
+                          Our team will call you shortly to confirm your
+                          reservation. You may also call or WhatsApp us at{' '}
+                          <a
+                            href={`tel:+${BANK_TRANSFER_DETAILS.whatsappNumber}`}
+                            className="font-semibold text-forest underline-offset-2 hover:underline"
+                          >
+                            {BANK_TRANSFER_DETAILS.whatsappDisplay}
+                          </a>{' '}
+                          to check your reservation status.
+                        </p>
+                        <p className="font-medium text-forest">
+                          Policy: {CANCELLATION_POLICY_NOTE}
+                        </p>
+                      </div>
                     )}
                   </div>
 
-                  <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-                    <button
-                      type="button"
-                      onClick={handlePrintReceipt}
-                      className="btn-primary"
+                  {formError && (
+                    <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-left text-xs font-medium text-rose-700">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{formError}</span>
+                    </div>
+                  )}
+
+                  {/* Prominent WhatsApp Action + Payment-Method-Aware PDF Export & Return Controls */}
+                  <div className="mt-6 space-y-3">
+                    <a
+                      href={confirmationWhatsAppUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-[#1F7A4C] px-6 py-3.5 text-sm font-semibold text-white shadow-luxury-sm transition-all hover:bg-[#19663F] focus:outline-none focus:ring-2 focus:ring-[#1F7A4C]/50 focus:ring-offset-2"
                     >
-                      <Printer className="h-4 w-4 text-gold-light" />
-                      Download / Print Receipt
-                    </button>
-                    <button
-                      type="button"
-                      onClick={closeBookingModal}
-                      className="btn-outline"
-                    >
-                      Return to Sanctuary
-                    </button>
+                      <MessageCircle className="h-5 w-5 shrink-0" />
+                      <span>Send Booking Request via WhatsApp</span>
+                    </a>
+
+                    <div className="flex flex-col justify-center gap-3 sm:flex-row">
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadPdf()}
+                        disabled={isDownloadingPdf}
+                        className={
+                          isPayAtPropertyConfirmation
+                            ? 'inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-forest/20 bg-white px-6 py-3 text-sm font-semibold text-forest shadow-sm transition-colors hover:border-[#C88A55] hover:bg-cream-soft disabled:opacity-60 sm:flex-initial'
+                            : 'btn-primary flex-1 disabled:opacity-60 sm:flex-initial'
+                        }
+                      >
+                        {isDownloadingPdf ? (
+                          <Loader2
+                            className={`h-4 w-4 animate-spin ${
+                              isPayAtPropertyConfirmation
+                                ? 'text-terracotta-600'
+                                : 'text-gold-light'
+                            }`}
+                          />
+                        ) : (
+                          <Download
+                            className={`h-4 w-4 ${
+                              isPayAtPropertyConfirmation
+                                ? 'text-terracotta-600'
+                                : 'text-gold-light'
+                            }`}
+                          />
+                        )}
+                        {isDownloadingPdf
+                          ? 'Generating PDF...'
+                          : isPaidOnlineConfirmation
+                            ? 'Official Payment Receipt (PDF)'
+                            : isBankTransferConfirmation
+                              ? 'Booking Request Summary (PDF)'
+                              : 'Download Booking Summary (PDF)'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={closeBookingModal}
+                        className="btn-outline flex-1 sm:flex-initial"
+                      >
+                        Return to Sanctuary
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Off-screen Branded PDF Template (excludes UI buttons & Bank Account Details) */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none fixed -left-[99999px] top-0 opacity-100"
+                  >
+                    <BookingDocumentTemplate
+                      ref={pdfTemplateRef}
+                      booking={confirmedBooking}
+                      variant={
+                        isPaidOnlineConfirmation
+                          ? 'official_receipt'
+                          : isBankTransferConfirmation
+                            ? 'request_summary'
+                            : 'pay_at_property_summary'
+                      }
+                      cabanaName={
+                        confirmedMeta?.cabanaName ||
+                        selectedCabana?.name ||
+                        'Kumbuk Forest Cabana'
+                      }
+                      checkIn={confirmedMeta?.checkIn}
+                      checkOut={confirmedMeta?.checkOut}
+                      nights={confirmedMeta?.nights}
+                      checkInTime={confirmedMeta?.checkInTime}
+                      checkOutTime={confirmedMeta?.checkOutTime}
+                      hasEarlyFee={confirmedMeta?.hasEarlyFee}
+                      hasLateFee={confirmedMeta?.hasLateFee}
+                      earlyFeeUSD={EARLY_CHECK_IN_FEE_USD}
+                      earlyFeeLKR={confirmedMeta?.earlyFeeLkr}
+                      lateFeeUSD={LATE_CHECK_OUT_FEE_USD}
+                      lateFeeLKR={confirmedMeta?.lateFeeLkr}
+                      usdToLkrRate={usdToLkrRate}
+                      propertyAddress={settings.propertyAddress}
+                    />
                   </div>
                 </motion.div>
               ) : isLoadingCabanas ? (
@@ -1787,8 +2075,12 @@ export function BookingModal() {
                                     </p>
                                     <p className="mt-0.5 text-xs font-medium text-terracotta-700">
                                       <span className="whitespace-nowrap font-semibold">
-                                        {formatPrice(selectedCabana.priceUSD)} /
-                                        night
+                                        {formatUsdSimple(selectedCabana.priceUSD)}{' '}
+                                        / night
+                                      </span>{' '}
+                                      <span className="text-charcoal-muted">
+                                        (approx.{' '}
+                                        {formatApproxLkr(nightlyStayLKR)})
                                       </span>{' '}
                                       &middot; Room Only &bull; Complimentary
                                       Ceylon Bed Tea
@@ -2191,13 +2483,18 @@ export function BookingModal() {
                               }
                               className="btn-terracotta group mt-5 w-full py-3.5 text-sm font-semibold shadow-gold-glow disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                              <span>Continue to Payment</span>
+                              <span>
+                                {isPayHereEnabled
+                                  ? 'Continue to Payment'
+                                  : 'Continue to Confirmation'}
+                              </span>
                               <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
                             </button>
 
-                            <p className="mt-3 text-center text-[11px] text-cream/65">
-                              Next step: Review itemized summary &amp; choose
-                              instant card payment or pay on arrival.
+                            <p className="mt-3 text-center text-[11px] text-cream/70">
+                              {isPayHereEnabled
+                                ? 'Next step: Review itemized summary & choose instant card payment or pay on arrival.'
+                                : `${CANCELLATION_POLICY_NOTE} Choose Pay at Property or Bank Transfer next.`}
                             </p>
                           </div>
                         </div>
@@ -2247,11 +2544,16 @@ export function BookingModal() {
                                       {selectedCabana.name}
                                     </h3>
                                     <p className="mt-0.5 text-xs font-medium text-terracotta-700">
-                                      {formatPrice(
-                                        selectedCabana.priceUSD,
-                                        nightlyStayLKR
-                                      )}{' '}
-                                      / night
+                                      <span className="font-semibold">
+                                        {formatUsdSimple(
+                                          selectedCabana.priceUSD
+                                        )}{' '}
+                                        / night
+                                      </span>{' '}
+                                      <span className="text-charcoal-muted">
+                                        (approx.{' '}
+                                        {formatApproxLkr(nightlyStayLKR)})
+                                      </span>
                                     </p>
                                   </div>
                                 </div>
@@ -2412,9 +2714,18 @@ export function BookingModal() {
                                 </div>
 
                                 <div className="flex items-baseline justify-between gap-3 border-t border-forest/15 pt-3.5">
-                                  <span className="text-sm font-semibold text-forest">
-                                    Total Estimated Price
-                                  </span>
+                                  <div>
+                                    <span className="block text-sm font-semibold text-forest">
+                                      Total Estimated Price
+                                    </span>
+                                    {nights > 0 && (
+                                      <span className="mt-0.5 block text-[11px] text-charcoal-muted">
+                                        {currency === 'USD'
+                                          ? `approx. ${formatApproxLkr(totalLKR)}`
+                                          : `${formatUsdSimple(totalUSD)} USD`}
+                                      </span>
+                                    )}
+                                  </div>
                                   {(() => {
                                     const totalParts = getPriceParts(
                                       totalUSD,
@@ -2441,6 +2752,11 @@ export function BookingModal() {
                                     );
                                   })()}
                                 </div>
+
+                                <div className="flex items-center gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-[11px] font-medium text-emerald-900">
+                                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                                  <span>{CANCELLATION_POLICY_NOTE}</span>
+                                </div>
                               </div>
                             </div>
                           </div>
@@ -2457,66 +2773,404 @@ export function BookingModal() {
                           </button>
                         </div>
 
-                        {/* RIGHT COLUMN: Payment Method Selector & Secure Checkout CTA */}
+                        {/* RIGHT COLUMN: Payment Method Selector & Reservation Confirmation CTA */}
                         <div className="lg:col-span-6">
                           <div className="flex h-full flex-col justify-between rounded-2xl border border-gold/30 bg-[#1B362D] p-5 text-cream shadow-luxury sm:p-6">
                             <div>
-                              <div className="flex items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-light">
                                   Payment Method
                                 </span>
                                 <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-300/90">
                                   <ShieldCheck className="h-3.5 w-3.5" />
-                                  SSL Secured
+                                  {isPayHereEnabled
+                                    ? 'SSL Secured'
+                                    : 'No Hidden Fees'}
                                 </span>
                               </div>
 
+                              {/* Standard Nightly Rate (USD + Approx LKR) & Policy Strip */}
+                              {selectedCabana && (
+                                <div className="mt-3 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs">
+                                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                    <span className="text-cream/75">
+                                      Standard Rate
+                                    </span>
+                                    <span className="font-semibold text-gold-light">
+                                      {formatUsdSimple(selectedCabana.priceUSD)}
+                                      /night{' '}
+                                      <span className="font-normal text-cream/75">
+                                        (approx.{' '}
+                                        {formatApproxLkr(nightlyStayLKR)})
+                                      </span>
+                                    </span>
+                                  </div>
+                                  <p className="mt-1 flex items-center gap-1.5 text-[11px] text-emerald-200/90">
+                                    <Check className="h-3 w-3 shrink-0" />
+                                    <span>{CANCELLATION_POLICY_NOTE}</span>
+                                  </p>
+                                </div>
+                              )}
+
                               <div className="mt-3.5 space-y-3">
-                                {/* Option A (Default): Pay Online by Card */}
+                                {/* PayHere / Online Card Option — preserved & gated by VITE_ENABLE_PAYHERE / ENABLE_PAYHERE */}
+                                {isPayHereEnabled && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setPaymentMethod('card');
+                                        setFormError(null);
+                                      }}
+                                      aria-pressed={paymentMethod === 'card'}
+                                      className={`flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-all ${
+                                        paymentMethod === 'card'
+                                          ? 'border-[#C88A55] bg-white/12 shadow-sm'
+                                          : 'border-white/15 bg-white/5 hover:border-white/30 hover:bg-white/10'
+                                      }`}
+                                    >
+                                      <span
+                                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                          paymentMethod === 'card'
+                                            ? 'border-[#C88A55] bg-[#C88A55]'
+                                            : 'border-white/40'
+                                        }`}
+                                      >
+                                        {paymentMethod === 'card' && (
+                                          <span className="h-1.5 w-1.5 rounded-full bg-forest-950" />
+                                        )}
+                                      </span>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cream sm:text-sm">
+                                            <CreditCard className="h-4 w-4 text-gold-light" />
+                                            Pay Online by Card
+                                          </span>
+                                          <span className="rounded-full bg-emerald-400/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                                            Instant Confirmation
+                                          </span>
+                                        </div>
+                                        <p className="mt-1 text-[11px] leading-snug text-cream/70">
+                                          Lock your dates immediately with Visa,
+                                          Mastercard, or Amex.
+                                        </p>
+                                      </div>
+                                    </button>
+
+                                    {/* Online Payment Panel: PayHere Checkout Notice OR Sandbox Card Form */}
+                                    <AnimatePresence initial={false}>
+                                      {paymentMethod === 'card' && (
+                                        <motion.div
+                                          initial={{ opacity: 0, height: 0 }}
+                                          animate={{ opacity: 1, height: 'auto' }}
+                                          exit={{ opacity: 0, height: 0 }}
+                                          transition={{
+                                            duration: 0.22,
+                                            ease: 'easeOut',
+                                          }}
+                                          className="overflow-hidden"
+                                        >
+                                          {isPayHereMode ? (
+                                            <div className="rounded-2xl border border-gold/30 bg-[#FAF8F5] p-4 text-forest shadow-inner">
+                                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/85">
+                                                  <Lock className="h-3 w-3 text-[#B0703E]" />
+                                                  PayHere Secure Checkout
+                                                </span>
+                                                {settings.payhereSandbox && (
+                                                  <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-800">
+                                                    Sandbox Mode
+                                                  </span>
+                                                )}
+                                              </div>
+
+                                              <p className="mt-2.5 text-xs leading-relaxed text-charcoal-muted">
+                                                When you continue, the official{' '}
+                                                <strong className="text-forest">
+                                                  PayHere
+                                                </strong>{' '}
+                                                checkout popup will open so you
+                                                can pay safely with your card or
+                                                digital wallet. Your card
+                                                details are never entered or
+                                                stored on our servers.
+                                              </p>
+
+                                              <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px] font-bold tracking-wider">
+                                                <span className="rounded border border-stone-200 bg-white px-2 py-0.5 text-[#1A1F71]">
+                                                  VISA
+                                                </span>
+                                                <span className="rounded border border-stone-200 bg-white px-2 py-0.5 text-[#EB001B]">
+                                                  MASTERCARD
+                                                </span>
+                                                <span className="rounded border border-stone-200 bg-white px-2 py-0.5 text-[#006FCF]">
+                                                  AMEX
+                                                </span>
+                                                <span className="rounded border border-stone-200 bg-white px-2 py-0.5 text-forest">
+                                                  LANKAQR / FRIMI
+                                                </span>
+                                              </div>
+
+                                              <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-200/80 pt-2.5 text-[10px] text-charcoal-muted">
+                                                <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                                                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                                                  PCI-DSS Certified Gateway
+                                                </span>
+                                                <span className="text-stone-500">
+                                                  Powered by PayHere
+                                                </span>
+                                              </div>
+                                            </div>
+                                          ) : (
+                                            <div className="rounded-2xl border border-gold/30 bg-[#FAF8F5] p-4 text-forest shadow-inner">
+                                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/80">
+                                                  <Lock className="h-3 w-3 text-[#B0703E]" />
+                                                  Card Details
+                                                </span>
+                                                <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider">
+                                                  <span
+                                                    className={`rounded px-2 py-0.5 transition-colors ${
+                                                      detectedCardBrand === 'Visa'
+                                                        ? 'bg-[#1A1F71] text-white shadow-sm'
+                                                        : 'border border-stone-200 bg-white text-stone-500'
+                                                    }`}
+                                                  >
+                                                    VISA
+                                                  </span>
+                                                  <span
+                                                    className={`rounded px-2 py-0.5 transition-colors ${
+                                                      detectedCardBrand ===
+                                                      'Mastercard'
+                                                        ? 'bg-[#EB001B] text-white shadow-sm'
+                                                        : 'border border-stone-200 bg-white text-stone-500'
+                                                    }`}
+                                                  >
+                                                    MASTERCARD
+                                                  </span>
+                                                  {detectedCardBrand === 'Amex' && (
+                                                    <span className="rounded bg-[#006FCF] px-2 py-0.5 text-white shadow-sm">
+                                                      AMEX
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              </div>
+
+                                              <div className="mt-3 space-y-3">
+                                                <label className="block">
+                                                  <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                                    Cardholder Name *
+                                                  </span>
+                                                  <input
+                                                    type="text"
+                                                    autoComplete="cc-name"
+                                                    value={cardholderName}
+                                                    onChange={(e) =>
+                                                      setCardholderName(
+                                                        e.target.value
+                                                      )
+                                                    }
+                                                    placeholder={
+                                                      guestName.trim() ||
+                                                      'Dilshan Fernando'
+                                                    }
+                                                    className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
+                                                  />
+                                                </label>
+
+                                                <label className="block">
+                                                  <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                                    Card Number *
+                                                  </span>
+                                                  <div className="relative mt-1">
+                                                    <input
+                                                      type="text"
+                                                      inputMode="numeric"
+                                                      autoComplete="cc-number"
+                                                      maxLength={19}
+                                                      value={cardNumber}
+                                                      onChange={(e) =>
+                                                        setCardNumber(
+                                                          formatCardNumberInput(
+                                                            e.target.value
+                                                          )
+                                                        )
+                                                      }
+                                                      placeholder="4242 4242 4242 4242"
+                                                      className="w-full rounded-xl border border-stone-200 bg-white py-2 pl-3.5 pr-20 font-mono text-sm tracking-wider text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
+                                                    />
+                                                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold uppercase tracking-wider text-terracotta-700">
+                                                      {detectedCardBrand ||
+                                                        'Card'}
+                                                    </span>
+                                                  </div>
+                                                </label>
+
+                                                <div className="grid grid-cols-2 gap-3">
+                                                  <label className="block">
+                                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                                      Expiry (MM/YY) *
+                                                    </span>
+                                                    <input
+                                                      type="text"
+                                                      inputMode="numeric"
+                                                      autoComplete="cc-exp"
+                                                      maxLength={5}
+                                                      value={cardExpiry}
+                                                      onChange={(e) =>
+                                                        setCardExpiry(
+                                                          formatCardExpiryInput(
+                                                            e.target.value
+                                                          )
+                                                        )
+                                                      }
+                                                      placeholder="12/28"
+                                                      className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 font-mono text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
+                                                    />
+                                                  </label>
+
+                                                  <label className="block">
+                                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                                                      CVC *
+                                                    </span>
+                                                    <input
+                                                      type="password"
+                                                      inputMode="numeric"
+                                                      autoComplete="cc-csc"
+                                                      maxLength={4}
+                                                      value={cardCvc}
+                                                      onChange={(e) =>
+                                                        setCardCvc(
+                                                          e.target.value
+                                                            .replace(/\D/g, '')
+                                                            .slice(0, 4)
+                                                        )
+                                                      }
+                                                      placeholder="•••"
+                                                      className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 font-mono text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
+                                                    />
+                                                  </label>
+                                                </div>
+                                              </div>
+
+                                              <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-200/80 pt-2.5 text-[10px] text-charcoal-muted">
+                                                <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                                                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                                                  256-bit SSL Encrypted Checkout
+                                                </span>
+                                                <span className="text-stone-500">
+                                                  PCI-DSS Ready
+                                                </span>
+                                              </div>
+                                            </div>
+                                          )}
+                                        </motion.div>
+                                      )}
+                                    </AnimatePresence>
+                                  </>
+                                )}
+
+                                {/* Option 1: Pay at Property (Recommended for Foreign Guests) */}
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setPaymentMethod('card');
+                                    setPaymentMethod('PAY_AT_PROPERTY');
                                     setFormError(null);
                                   }}
-                                  aria-pressed={paymentMethod === 'card'}
-                                  className={`flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-all ${
-                                    paymentMethod === 'card'
+                                  aria-pressed={
+                                    paymentMethod === 'PAY_AT_PROPERTY'
+                                  }
+                                  className={`flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition-all ${
+                                    paymentMethod === 'PAY_AT_PROPERTY'
                                       ? 'border-[#C88A55] bg-white/12 shadow-sm'
                                       : 'border-white/15 bg-white/5 hover:border-white/30 hover:bg-white/10'
                                   }`}
                                 >
                                   <span
                                     className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                                      paymentMethod === 'card'
+                                      paymentMethod === 'PAY_AT_PROPERTY'
                                         ? 'border-[#C88A55] bg-[#C88A55]'
                                         : 'border-white/40'
                                     }`}
                                   >
-                                    {paymentMethod === 'card' && (
+                                    {paymentMethod === 'PAY_AT_PROPERTY' && (
                                       <span className="h-1.5 w-1.5 rounded-full bg-forest-950" />
                                     )}
                                   </span>
                                   <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cream sm:text-sm">
-                                        <CreditCard className="h-4 w-4 text-gold-light" />
-                                        Pay Online by Card
+                                        <Banknote className="h-4 w-4 shrink-0 text-gold-light" />
+                                        <span>
+                                          Pay at Property{' '}
+                                          <span className="font-normal text-gold-light">
+                                            (Recommended for Foreign Guests)
+                                          </span>
+                                        </span>
                                       </span>
                                       <span className="rounded-full bg-emerald-400/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
-                                        Instant Confirmation
+                                        No Prepayment
                                       </span>
                                     </div>
-                                    <p className="mt-1 text-[11px] leading-snug text-cream/70">
-                                      Lock your dates immediately with Visa,
-                                      Mastercard, or Amex.
+                                    <p className="mt-1.5 text-[11px] leading-relaxed text-cream/75">
+                                      No prepayment required. Reserve now and
+                                      pay in cash (LKR or USD) upon arrival at
+                                      Jungle Life Sigiriya.
                                     </p>
                                   </div>
                                 </button>
 
-                                {/* Online Payment Panel: PayHere Checkout Notice OR Sandbox Card Form */}
+                                {/* Option 2: Bank Transfer (50% or Full Advance) */}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPaymentMethod('BANK_TRANSFER');
+                                    setFormError(null);
+                                  }}
+                                  aria-pressed={
+                                    paymentMethod === 'BANK_TRANSFER'
+                                  }
+                                  className={`flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition-all ${
+                                    paymentMethod === 'BANK_TRANSFER'
+                                      ? 'border-[#C88A55] bg-white/12 shadow-sm'
+                                      : 'border-white/15 bg-white/5 hover:border-white/30 hover:bg-white/10'
+                                  }`}
+                                >
+                                  <span
+                                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                      paymentMethod === 'BANK_TRANSFER'
+                                        ? 'border-[#C88A55] bg-[#C88A55]'
+                                        : 'border-white/40'
+                                    }`}
+                                  >
+                                    {paymentMethod === 'BANK_TRANSFER' && (
+                                      <span className="h-1.5 w-1.5 rounded-full bg-forest-950" />
+                                    )}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cream sm:text-sm">
+                                        <Landmark className="h-4 w-4 shrink-0 text-gold-light" />
+                                        Bank Transfer (50% or Full Advance)
+                                      </span>
+                                      <span className="rounded-full bg-white/12 px-2 py-0.5 text-[10px] font-semibold text-gold-light">
+                                        Direct Bank
+                                      </span>
+                                    </div>
+                                    <p className="mt-1.5 text-[11px] leading-relaxed text-cream/75">
+                                      Confirm immediately via bank transfer and
+                                      send the payment slip to our WhatsApp or{' '}
+                                      <span className="font-medium text-gold-light">
+                                        {BANK_TRANSFER_DETAILS.reservationsEmail}
+                                      </span>
+                                      .
+                                    </p>
+                                  </div>
+                                </button>
+
+                                {/* Expandable Copyable Bank Details Box */}
                                 <AnimatePresence initial={false}>
-                                  {paymentMethod === 'card' && (
+                                  {paymentMethod === 'BANK_TRANSFER' && (
                                     <motion.div
                                       initial={{ opacity: 0, height: 0 }}
                                       animate={{ opacity: 1, height: 'auto' }}
@@ -2527,245 +3181,201 @@ export function BookingModal() {
                                       }}
                                       className="overflow-hidden"
                                     >
-                                      {isPayHereMode ? (
-                                        <div className="rounded-2xl border border-gold/30 bg-[#FAF8F5] p-4 text-forest shadow-inner">
-                                          <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/85">
-                                              <Lock className="h-3 w-3 text-[#B0703E]" />
-                                              PayHere Secure Checkout
-                                            </span>
-                                            {settings.payhereSandbox && (
-                                              <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-800">
-                                                Sandbox Mode
-                                              </span>
+                                      <div className="rounded-2xl border border-gold/35 bg-[#FAF8F5] p-4 text-forest shadow-inner">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-forest/85">
+                                            <Landmark className="h-3.5 w-3.5 text-[#B0703E]" />
+                                            Bank Transfer Details
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              void handleCopyBankDetails('all')
+                                            }
+                                            className="inline-flex items-center gap-1 rounded-full border border-forest/15 bg-white px-2.5 py-1 text-[10px] font-semibold text-forest transition-colors hover:border-[#C88A55] hover:bg-cream"
+                                          >
+                                            {copiedBankField === 'all' ? (
+                                              <>
+                                                <Check className="h-3 w-3 text-emerald-600" />
+                                                Copied All
+                                              </>
+                                            ) : (
+                                              <>
+                                                <Copy className="h-3 w-3" />
+                                                Copy All
+                                              </>
                                             )}
-                                          </div>
-
-                                          <p className="mt-2.5 text-xs leading-relaxed text-charcoal-muted">
-                                            When you continue, the official{' '}
-                                            <strong className="text-forest">
-                                              PayHere
-                                            </strong>{' '}
-                                            checkout popup will open so you can
-                                            pay safely with your card or digital
-                                            wallet. Your card details are never
-                                            entered or stored on our servers.
-                                          </p>
-
-                                          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px] font-bold tracking-wider">
-                                            <span className="rounded border border-stone-200 bg-white px-2 py-0.5 text-[#1A1F71]">
-                                              VISA
-                                            </span>
-                                            <span className="rounded border border-stone-200 bg-white px-2 py-0.5 text-[#EB001B]">
-                                              MASTERCARD
-                                            </span>
-                                            <span className="rounded border border-stone-200 bg-white px-2 py-0.5 text-[#006FCF]">
-                                              AMEX
-                                            </span>
-                                            <span className="rounded border border-stone-200 bg-white px-2 py-0.5 text-forest">
-                                              LANKAQR / FRIMI
-                                            </span>
-                                          </div>
-
-                                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-200/80 pt-2.5 text-[10px] text-charcoal-muted">
-                                            <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                                              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                                              PCI-DSS Certified Gateway
-                                            </span>
-                                            <span className="text-stone-500">
-                                              Powered by PayHere
-                                            </span>
-                                          </div>
+                                          </button>
                                         </div>
-                                      ) : (
-                                        <div className="rounded-2xl border border-gold/30 bg-[#FAF8F5] p-4 text-forest shadow-inner">
-                                          <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/80">
-                                              <Lock className="h-3 w-3 text-[#B0703E]" />
-                                              Card Details
-                                            </span>
-                                            <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider">
-                                              <span
-                                                className={`rounded px-2 py-0.5 transition-colors ${
-                                                  detectedCardBrand === 'Visa'
-                                                    ? 'bg-[#1A1F71] text-white shadow-sm'
-                                                    : 'border border-stone-200 bg-white text-stone-500'
-                                                }`}
-                                              >
-                                                VISA
-                                              </span>
-                                              <span
-                                                className={`rounded px-2 py-0.5 transition-colors ${
-                                                  detectedCardBrand ===
-                                                  'Mastercard'
-                                                    ? 'bg-[#EB001B] text-white shadow-sm'
-                                                    : 'border border-stone-200 bg-white text-stone-500'
-                                                }`}
-                                              >
-                                                MASTERCARD
-                                              </span>
-                                              {detectedCardBrand === 'Amex' && (
-                                                <span className="rounded bg-[#006FCF] px-2 py-0.5 text-white shadow-sm">
-                                                  AMEX
-                                                </span>
-                                              )}
-                                            </div>
-                                          </div>
 
-                                          <div className="mt-3 space-y-3">
-                                            <label className="block">
-                                              <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                                                Cardholder Name *
+                                        <div className="mt-3 space-y-2 rounded-xl border border-stone-200/80 bg-white p-3 text-xs">
+                                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                            <span className="text-[11px] text-charcoal-muted">
+                                              Account Name
+                                            </span>
+                                            <span className="font-semibold text-forest">
+                                              {BANK_TRANSFER_DETAILS.accountName}
+                                            </span>
+                                          </div>
+                                          <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-stone-100 pt-2">
+                                            <span className="text-[11px] text-charcoal-muted">
+                                              Account Number
+                                            </span>
+                                            <span className="inline-flex items-center gap-2">
+                                              <span className="font-mono text-sm font-bold tracking-wider text-forest">
+                                                {
+                                                  BANK_TRANSFER_DETAILS.accountNumber
+                                                }
                                               </span>
-                                              <input
-                                                type="text"
-                                                autoComplete="cc-name"
-                                                value={cardholderName}
-                                                onChange={(e) =>
-                                                  setCardholderName(
-                                                    e.target.value
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  void handleCopyBankDetails(
+                                                    'accountNumber'
                                                   )
                                                 }
-                                                placeholder={
-                                                  guestName.trim() ||
-                                                  'Dilshan Fernando'
-                                                }
-                                                className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
-                                              />
-                                            </label>
-
-                                            <label className="block">
-                                              <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                                                Card Number *
-                                              </span>
-                                              <div className="relative mt-1">
-                                                <input
-                                                  type="text"
-                                                  inputMode="numeric"
-                                                  autoComplete="cc-number"
-                                                  maxLength={19}
-                                                  value={cardNumber}
-                                                  onChange={(e) =>
-                                                    setCardNumber(
-                                                      formatCardNumberInput(
-                                                        e.target.value
-                                                      )
-                                                    )
-                                                  }
-                                                  placeholder="4242 4242 4242 4242"
-                                                  className="w-full rounded-xl border border-stone-200 bg-white py-2 pl-3.5 pr-20 font-mono text-sm tracking-wider text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
-                                                />
-                                                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold uppercase tracking-wider text-terracotta-700">
-                                                  {detectedCardBrand || 'Card'}
-                                                </span>
-                                              </div>
-                                            </label>
-
-                                            <div className="grid grid-cols-2 gap-3">
-                                              <label className="block">
-                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                                                  Expiry (MM/YY) *
-                                                </span>
-                                                <input
-                                                  type="text"
-                                                  inputMode="numeric"
-                                                  autoComplete="cc-exp"
-                                                  maxLength={5}
-                                                  value={cardExpiry}
-                                                  onChange={(e) =>
-                                                    setCardExpiry(
-                                                      formatCardExpiryInput(
-                                                        e.target.value
-                                                      )
-                                                    )
-                                                  }
-                                                  placeholder="12/28"
-                                                  className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 font-mono text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
-                                                />
-                                              </label>
-
-                                              <label className="block">
-                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-muted">
-                                                  CVC *
-                                                </span>
-                                                <input
-                                                  type="password"
-                                                  inputMode="numeric"
-                                                  autoComplete="cc-csc"
-                                                  maxLength={4}
-                                                  value={cardCvc}
-                                                  onChange={(e) =>
-                                                    setCardCvc(
-                                                      e.target.value
-                                                        .replace(/\D/g, '')
-                                                        .slice(0, 4)
-                                                    )
-                                                  }
-                                                  placeholder="•••"
-                                                  className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 font-mono text-sm text-forest transition-colors focus:border-[#C88A55] focus:outline-none"
-                                                />
-                                              </label>
-                                            </div>
-                                          </div>
-
-                                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-200/80 pt-2.5 text-[10px] text-charcoal-muted">
-                                            <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                                              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                                              256-bit SSL Encrypted Checkout
+                                                className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-[#FAF8F5] px-2 py-0.5 text-[10px] font-semibold text-forest transition-colors hover:border-[#C88A55]"
+                                              >
+                                                {copiedBankField ===
+                                                'accountNumber' ? (
+                                                  <>
+                                                    <Check className="h-2.5 w-2.5 text-emerald-600" />
+                                                    Copied
+                                                  </>
+                                                ) : (
+                                                  <>
+                                                    <Copy className="h-2.5 w-2.5" />
+                                                    Copy
+                                                  </>
+                                                )}
+                                              </button>
                                             </span>
-                                            <span className="text-stone-500">
-                                              PCI-DSS Ready
+                                          </div>
+                                          <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-stone-100 pt-2">
+                                            <span className="text-[11px] text-charcoal-muted">
+                                              Branch
+                                            </span>
+                                            <span className="font-semibold text-forest">
+                                              {BANK_TRANSFER_DETAILS.branch}
                                             </span>
                                           </div>
                                         </div>
-                                      )}
+
+                                        <p className="mt-2.5 text-[11px] leading-relaxed text-charcoal-muted">
+                                          Transfer <strong>50%</strong> or{' '}
+                                          <strong>full amount</strong>, then
+                                          upload your payment slip below so our
+                                          team can verify it against our bank
+                                          statement.
+                                        </p>
+
+                                        {/* Upload Payment Slip Input (JPG, PNG, WebP, PDF — max 5MB) */}
+                                        <div className="mt-3.5 border-t border-stone-200/80 pt-3.5">
+                                          <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-forest">
+                                              <Upload className="h-3.5 w-3.5 text-[#B0703E]" />
+                                              Upload Payment Slip *
+                                            </span>
+                                            <span className="text-[10px] font-medium text-charcoal-muted">
+                                              JPG, PNG, WebP or PDF &bull; Max
+                                              5MB
+                                            </span>
+                                          </div>
+
+                                          <input
+                                            ref={slipInputRef}
+                                            id="booking-payment-slip"
+                                            type="file"
+                                            accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                                            onChange={handlePaymentSlipSelect}
+                                            className="sr-only"
+                                          />
+
+                                          {!paymentSlipFile ? (
+                                            <label
+                                              htmlFor="booking-payment-slip"
+                                              className={`mt-2 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-4 text-center transition-colors ${
+                                                paymentSlipError
+                                                  ? 'border-rose-300 bg-rose-50/50 hover:border-rose-400'
+                                                  : 'border-stone-300 bg-white hover:border-[#C88A55] hover:bg-cream/60'
+                                              }`}
+                                            >
+                                              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-forest/10 text-forest">
+                                                <Upload className="h-4 w-4" />
+                                              </div>
+                                              <span className="mt-2 text-xs font-semibold text-forest">
+                                                Click to upload transfer receipt
+                                                / slip
+                                              </span>
+                                              <span className="mt-0.5 text-[11px] text-charcoal-muted">
+                                                Screenshot or bank PDF (up to
+                                                5MB)
+                                              </span>
+                                            </label>
+                                          ) : (
+                                            <div className="mt-2 flex items-center gap-3 rounded-xl border border-emerald-200 bg-white p-2.5 shadow-sm">
+                                              {paymentSlipPreviewUrl ? (
+                                                <img
+                                                  src={paymentSlipPreviewUrl}
+                                                  alt="Payment slip preview"
+                                                  className="h-14 w-14 shrink-0 rounded-lg border border-stone-200 object-cover"
+                                                />
+                                              ) : (
+                                                <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-lg border border-terracotta/25 bg-terracotta-50 text-terracotta-700">
+                                                  <FileText className="h-5 w-5" />
+                                                  <span className="mt-0.5 text-[9px] font-bold uppercase">
+                                                    PDF
+                                                  </span>
+                                                </div>
+                                              )}
+
+                                              <div className="min-w-0 flex-1">
+                                                <p className="truncate text-xs font-semibold text-forest">
+                                                  {paymentSlipFile.name}
+                                                </p>
+                                                <p className="mt-0.5 text-[11px] text-emerald-700">
+                                                  {formatFileSize(
+                                                    paymentSlipFile.size
+                                                  )}{' '}
+                                                  &bull; Ready to upload
+                                                </p>
+                                                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                                  <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                      slipInputRef.current?.click()
+                                                    }
+                                                    className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-[#FAF8F5] px-2.5 py-0.5 text-[10px] font-semibold text-forest transition-colors hover:border-[#C88A55]"
+                                                  >
+                                                    <RotateCcw className="h-2.5 w-2.5" />
+                                                    Replace
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    onClick={
+                                                      handleRemovePaymentSlip
+                                                    }
+                                                    className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[10px] font-semibold text-rose-700 transition-colors hover:bg-rose-100"
+                                                  >
+                                                    <Trash2 className="h-2.5 w-2.5" />
+                                                    Remove
+                                                  </button>
+                                                </div>
+                                              </div>
+                                            </div>
+                                          )}
+
+                                          {paymentSlipError && (
+                                            <p className="mt-2 flex items-start gap-1.5 text-[11px] font-medium text-rose-700">
+                                              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                              <span>{paymentSlipError}</span>
+                                            </p>
+                                          )}
+                                        </div>
+                                      </div>
                                     </motion.div>
                                   )}
                                 </AnimatePresence>
-
-                                {/* Option B: Pay on Arrival / Bank Transfer */}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setPaymentMethod('pay_at_property');
-                                    setFormError(null);
-                                  }}
-                                  aria-pressed={
-                                    paymentMethod === 'pay_at_property'
-                                  }
-                                  className={`flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-all ${
-                                    paymentMethod === 'pay_at_property'
-                                      ? 'border-[#C88A55] bg-white/12 shadow-sm'
-                                      : 'border-white/15 bg-white/5 hover:border-white/30 hover:bg-white/10'
-                                  }`}
-                                >
-                                  <span
-                                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                                      paymentMethod === 'pay_at_property'
-                                        ? 'border-[#C88A55] bg-[#C88A55]'
-                                        : 'border-white/40'
-                                    }`}
-                                  >
-                                    {paymentMethod === 'pay_at_property' && (
-                                      <span className="h-1.5 w-1.5 rounded-full bg-forest-950" />
-                                    )}
-                                  </span>
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cream sm:text-sm">
-                                        <Banknote className="h-4 w-4 text-gold-light" />
-                                        Pay on Arrival / Bank Transfer
-                                      </span>
-                                      <span className="rounded-full bg-white/12 px-2 py-0.5 text-[10px] font-semibold text-gold-light">
-                                        Hold Reservation
-                                      </span>
-                                    </div>
-                                    <p className="mt-1 text-[11px] leading-snug text-cream/70">
-                                      Reserve now without paying online; settle
-                                      upon arrival or via bank transfer.
-                                    </p>
-                                  </div>
-                                </button>
                               </div>
                             </div>
 
@@ -2790,18 +3400,21 @@ export function BookingModal() {
                               >
                                 {isSubmitting ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : paymentMethod === 'card' ? (
+                                ) : isPayHereEnabled &&
+                                  paymentMethod === 'card' ? (
                                   <Lock className="h-4 w-4" />
                                 ) : (
                                   <CalendarCheck className="h-4 w-4" />
                                 )}
                                 {isSubmitting
-                                  ? paymentMethod === 'card'
+                                  ? isPayHereEnabled &&
+                                    paymentMethod === 'card'
                                     ? isPayHereMode
                                       ? 'Opening PayHere Checkout...'
                                       : 'Processing Secure Payment...'
                                     : 'Confirming Reservation...'
-                                  : paymentMethod === 'card'
+                                  : isPayHereEnabled &&
+                                      paymentMethod === 'card'
                                     ? nights > 0
                                       ? isPayHereMode
                                         ? `Pay ${formatPrice(totalUSD, totalLKR)} via PayHere`
@@ -2812,12 +3425,12 @@ export function BookingModal() {
                                     : 'Confirm Reservation'}
                               </button>
 
-                              <p className="mt-3 text-center text-[11px] text-cream/65">
-                                {paymentMethod === 'card'
+                              <p className="mt-3 text-center text-[11px] text-cream/70">
+                                {isPayHereEnabled && paymentMethod === 'card'
                                   ? isPayHereMode
                                     ? 'Opens PayHere PCI-DSS encrypted checkout · Card details never touch our servers.'
                                     : 'Instant confirmation & printable receipt · Protected by 256-bit SSL encryption.'
-                                  : 'Free date flexibility before host confirmation · Settle upon arrival or via bank transfer.'}
+                                  : `${CANCELLATION_POLICY_NOTE} Confirmation emailed from ${BANK_TRANSFER_DETAILS.reservationsEmail}.`}
                               </p>
                             </div>
                           </div>
@@ -2828,8 +3441,26 @@ export function BookingModal() {
                 </form>
               )}
             </div>
-          </motion.div>
-        </div>
+          </div>
+
+          {/* Subtle Full-Page Footer Strip */}
+          <footer className="mt-auto border-t border-stone-200/75 bg-[#FAF8F5]">
+            <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-[11px] text-charcoal-muted sm:px-6 md:px-8">
+              <span>
+                Jungle Life Sigiriya &bull; Direct Sanctuary Reservations
+              </span>
+              <span>
+                Need assistance? Call or WhatsApp{' '}
+                <a
+                  href={`tel:+${BANK_TRANSFER_DETAILS.whatsappNumber}`}
+                  className="font-semibold text-forest hover:underline"
+                >
+                  {BANK_TRANSFER_DETAILS.whatsappDisplay}
+                </a>
+              </span>
+            </div>
+          </footer>
+        </motion.div>
       )}
     </AnimatePresence>
   );

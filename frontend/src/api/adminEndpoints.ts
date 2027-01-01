@@ -371,9 +371,18 @@ export const fetchAllBookings = async (params?: {
   return data.data;
 };
 
-export const approveBooking = async (id: string): Promise<Booking> => {
+export const approveBooking = async (
+  id: string,
+  options?: {
+    markAsPaid?: boolean;
+    amountPaidUSD?: number;
+    amountPaidLKR?: number;
+    notes?: string;
+  }
+): Promise<Booking> => {
   const { data } = await apiClient.patch<ApiResponse<Booking>>(
-    `/bookings/${encodeURIComponent(id)}/approve`
+    `/bookings/${encodeURIComponent(id)}/approve`,
+    options || {}
   );
   return data.data;
 };

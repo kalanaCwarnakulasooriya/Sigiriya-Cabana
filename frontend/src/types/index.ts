@@ -4,9 +4,18 @@ export type CabanaStatus = 'Available' | 'Coming Soon' | 'Maintenance';
 
 export type BookingStatus = 'Pending' | 'Confirmed' | 'Cancelled';
 
-export type PaymentStatus = 'paid' | 'pending' | 'unpaid';
+export type PaymentStatus =
+  | 'paid'
+  | 'pending'
+  | 'unpaid'
+  | 'PENDING_CONFIRMATION'
+  | 'SLIP_UPLOADED_PENDING_VERIFICATION';
 
-export type PaymentMethod = 'card' | 'pay_at_property';
+export type PaymentMethod =
+  | 'card'
+  | 'pay_at_property'
+  | 'PAY_AT_PROPERTY'
+  | 'BANK_TRANSFER';
 
 export type PaymentProvider = 'sandbox' | 'payhere' | 'stripe';
 
@@ -118,6 +127,7 @@ export interface Experience {
 
 export interface Booking {
   _id: string;
+  bookingReference?: string;
   cabanaId: string | Pick<Cabana, '_id' | 'name' | 'slug' | 'status'>;
   guestName: string;
   guestEmail: string;
@@ -138,6 +148,12 @@ export interface Booking {
   transactionId?: string;
   cardBrand?: string;
   cardLast4?: string;
+  paymentSlipUrl?: string;
+  paymentSlipFilename?: string;
+  paymentSlipMimeType?: string;
+  amountPaidUSD?: number;
+  amountPaidLKR?: number;
+  paymentVerifiedAt?: string | null;
   isManualBlock: boolean;
   notes: string;
   createdAt?: string;
@@ -162,6 +178,7 @@ export interface SiteSettings {
   checkOutTime?: string;
   instagramUrl?: string;
   facebookUrl?: string;
+  enablePayHere?: boolean;
   paymentProvider?: PaymentProvider;
   payhereSandbox?: boolean;
   updatedAt?: string;

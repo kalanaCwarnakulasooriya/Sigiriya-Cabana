@@ -116,14 +116,16 @@ const splitGuestName = (
 };
 
 export const getActivePaymentProvider = (): PaymentProvider => {
-  if (env.paymentProvider === 'payhere') {
+  if (env.enablePayHere && env.paymentProvider === 'payhere') {
     return 'payhere';
   }
   return 'sandbox';
 };
 
+export const isPayHereEnabled = (): boolean => env.enablePayHere;
+
 export const isPayHereActive = (): boolean =>
-  getActivePaymentProvider() === 'payhere';
+  env.enablePayHere && getActivePaymentProvider() === 'payhere';
 
 /**
  * Generates the signed PayHere Checkout JS SDK payload for a pending booking.

@@ -25,6 +25,7 @@ export const getSettings = asyncHandler(
       success: true,
       data: {
         ...settings.toObject(),
+        enablePayHere: env.enablePayHere,
         paymentProvider: getActivePaymentProvider(),
         payhereSandbox: env.payhereSandbox,
       },

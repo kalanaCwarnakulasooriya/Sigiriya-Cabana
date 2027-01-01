@@ -51,6 +51,7 @@ export interface CreateBookingPayload {
   exchangeRate?: number;
   paymentMethod: PaymentMethod;
   paymentDetails?: CardPaymentPayload;
+  paymentSlip?: File;
   notes?: string;
 }
 
@@ -147,6 +148,50 @@ export interface BookingPaymentStatusResult {
 export const createGuestBooking = async (
   payload: CreateBookingPayload
 ): Promise<CreateGuestBookingResult> => {
+  if (payload.paymentSlip) {
+    const formData = new FormData();
+    formData.append('cabanaId', payload.cabanaId);
+    formData.append('guestName', payload.guestName);
+    formData.append('guestEmail', payload.guestEmail);
+    formData.append('guestPhone', payload.guestPhone);
+    formData.append('checkIn', payload.checkIn);
+    formData.append('checkOut', payload.checkOut);
+    if (payload.checkInTime) {
+      formData.append('checkInTime', payload.checkInTime);
+    }
+    if (payload.checkOutTime) {
+      formData.append('checkOutTime', payload.checkOutTime);
+    }
+    formData.append('adults', String(payload.adults));
+    formData.append('children', String(payload.children));
+    if (payload.addOns && payload.addOns.length > 0) {
+      formData.append('addOns', JSON.stringify(payload.addOns));
+    }
+    formData.append('currency', payload.currency);
+    if (payload.exchangeRate !== undefined) {
+      formData.append('exchangeRate', String(payload.exchangeRate));
+    }
+    formData.append('paymentMethod', payload.paymentMethod);
+    if (payload.notes) {
+      formData.append('notes', payload.notes);
+    }
+    formData.append('paymentSlip', payload.paymentSlip, payload.paymentSlip.name);
+
+    const { data } = await apiClient.post<
+      ApiResponse<Booking> & { payherePayload?: PayHereCheckoutPayload }
+    >('/bookings', formData, {
+      timeout: 30000,
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    return {
+      booking: data.data,
+      payherePayload: data.payherePayload,
+      message: data.message,
+    };
+  }
+
   const { data } = await apiClient.post<
     ApiResponse<Booking> & { payherePayload?: PayHereCheckoutPayload }
   >('/bookings', payload);

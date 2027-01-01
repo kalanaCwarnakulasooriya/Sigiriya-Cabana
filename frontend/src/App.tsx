@@ -19,6 +19,7 @@ import {
 import { Home } from '@/pages/Home';
 import { LegalPolicyPage } from '@/pages/LegalPolicyPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { BookingModal } from '@/components/BookingModal';
 
 // Code-split admin console so public guests only load the resort experience
 const AdminLayout = lazy(() =>
@@ -81,6 +82,7 @@ const PUBLIC_SITE_TITLE =
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': PUBLIC_SITE_TITLE,
+  '/book': 'Reserve Your Eco-Luxury Stay | Jungle Life Sigiriya',
   '/terms': 'Terms & Conditions | Jungle Life Sigiriya',
   '/refund-policy': 'Cancellation & Refund Policy | Jungle Life Sigiriya',
   '/privacy-policy': 'Privacy Policy | Jungle Life Sigiriya',
@@ -97,6 +99,7 @@ const ROUTE_TITLES: Record<string, string> = {
 
 const PUBLIC_CANONICAL_PATHS = new Set([
   '/',
+  '/book',
   '/terms',
   '/refund-policy',
   '/privacy-policy',
@@ -150,6 +153,9 @@ export function App() {
               <RouteTitleSync />
               <Suspense fallback={<RouteLoadingFallback />}>
                 <Routes>
+                  {/* Dedicated Full-Screen Booking Experience */}
+                  <Route path="/book" element={<BookingModal standalone />} />
+
                   {/* Public Eco-Luxury Resort Website */}
                   <Route element={<PublicLayout />}>
                     <Route path="/" element={<Home />} />

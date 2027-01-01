@@ -78,6 +78,7 @@ export const env = {
   maxUploadSizeBytes:
     parsePort(process.env.MAX_UPLOAD_SIZE_MB, 5) * 1024 * 1024,
   uploadsDir: path.resolve(process.cwd(), 'uploads'),
+  enablePayHere: process.env.ENABLE_PAYHERE === 'true',
   paymentProvider: (
     (process.env.PAYMENT_PROVIDER || 'sandbox').trim().toLowerCase() ===
     'payhere'
@@ -107,6 +108,10 @@ export const env = {
   smtpFrom:
     process.env.SMTP_FROM ||
     'Jungle Life Sigiriya <support@junglelifesigiriya.com>',
+  reservationsFromEmail: (
+    process.env.RESERVATIONS_FROM_EMAIL ||
+    'Jungle Life Sigiriya <reservations@junglelifesigiriya.com>'
+  ).trim(),
   cloudinaryCloudName: (process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
   cloudinaryApiKey: (process.env.CLOUDINARY_API_KEY || '').trim(),
   cloudinaryApiSecret: (process.env.CLOUDINARY_API_SECRET || '').trim(),

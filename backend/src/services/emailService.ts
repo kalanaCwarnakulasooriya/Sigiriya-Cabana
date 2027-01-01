@@ -1,6 +1,6 @@
 import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../config/env';
-import type { AdminRole } from '../models';
+import type { AdminRole, PaymentMethod, PaymentStatus } from '../models';
 
 export interface EmailDeliveryResult {
   deliveredVia: 'resend' | 'smtp' | 'console';
@@ -31,6 +31,12 @@ const getResendApiKey = (): string => {
 
 const isResendConfigured = (): boolean => Boolean(getResendApiKey());
 
+interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType?: string;
+}
+
 const sendViaResendApi = async (params: {
   from: string;
   to: string | string[];
@@ -38,6 +44,7 @@ const sendViaResendApi = async (params: {
   subject: string;
   text: string;
   html: string;
+  attachments?: EmailAttachment[];
 }): Promise<{ id?: string }> => {
   const apiKey = getResendApiKey();
   if (!apiKey) {
@@ -52,6 +59,14 @@ const sendViaResendApi = async (params: {
     throw new Error('At least one recipient email address is required.');
   }
 
+  const formattedAttachments =
+    params.attachments && params.attachments.length > 0
+      ? params.attachments.map((att) => ({
+          filename: att.filename,
+          content: att.content.toString('base64'),
+        }))
+      : undefined;
+
   const response = await fetch(RESEND_API_URL, {
     method: 'POST',
     headers: {
@@ -65,6 +80,7 @@ const sendViaResendApi = async (params: {
       subject: params.subject,
       text: params.text,
       html: params.html,
+      ...(formattedAttachments ? { attachments: formattedAttachments } : {}),
     }),
   });
 
@@ -609,8 +625,18 @@ export const sendGuestInquiryAutoReplyEmail = async (params: {
   return { deliveredVia: 'console' };
 };
 
+const BANK_TRANSFER_DETAILS = {
+  accountName: 'N P K C Warnakulasooriya',
+  accountNumber: '232020053173',
+  branch: 'Anuradhapura New Town',
+  whatsappDisplay: '+94 71 952 4213',
+  whatsappDigits: '94719524213',
+  reservationsEmail: 'reservations@junglelifesigiriya.com',
+} as const;
+
 export interface BookingEmailParams {
   bookingId: string;
+  bookingReference?: string;
   guestName: string;
   guestEmail: string;
   guestPhone: string;
@@ -623,12 +649,82 @@ export interface BookingEmailParams {
   totalUSD: number;
   totalLKR: number;
   currency: 'USD' | 'LKR';
+  paymentMethod?: PaymentMethod;
+  paymentStatus?: PaymentStatus;
+  paymentSlipUrl?: string;
+  paymentSlipFilename?: string;
+  paymentSlipAttachment?: {
+    filename: string;
+    content: Buffer;
+    contentType: string;
+  };
   transactionId: string;
   cardBrand?: string;
   cardLast4?: string;
   addOns?: { name: string; priceUSD: number; priceLKR: number; quantity: number }[];
   notes?: string;
 }
+
+const formatBookingReference = (
+  bookingId: string,
+  bookingReference?: string
+): string => {
+  if (bookingReference && bookingReference.trim()) {
+    return bookingReference.trim();
+  }
+  return `#JL-${bookingId.slice(-4).toUpperCase()}`;
+};
+
+const formatPaymentMethodLabel = (params: {
+  paymentMethod?: PaymentMethod;
+  paymentStatus?: PaymentStatus;
+  cardBrand?: string;
+  cardLast4?: string;
+}): string => {
+  const { paymentMethod, paymentStatus, cardBrand, cardLast4 } = params;
+  if (paymentMethod === 'BANK_TRANSFER') {
+    return 'Bank Transfer (50% or Full Advance)';
+  }
+  if (
+    paymentMethod === 'PAY_AT_PROPERTY' ||
+    paymentMethod === 'pay_at_property'
+  ) {
+    return 'Pay at Property (Cash in LKR or USD upon arrival)';
+  }
+  if (paymentStatus === 'paid' || paymentMethod === 'card') {
+    if (cardBrand && cardLast4) {
+      return `${cardBrand} •••• ${cardLast4}`;
+    }
+    return cardBrand || 'Online Payment';
+  }
+  return 'Pay at Property';
+};
+
+const sendBookingSmtpEmail = async (mailOptions: {
+  from: string;
+  to: string | string[];
+  replyTo?: string;
+  subject: string;
+  text: string;
+  html: string;
+  attachments?: EmailAttachment[];
+}) => {
+  const transporter = getSmtpTransporter();
+  try {
+    return await transporter.sendMail(mailOptions);
+  } catch (primaryErr) {
+    if (mailOptions.from !== env.smtpFrom && env.smtpFrom) {
+      console.warn(
+        `[Email] SMTP rejected sender "${mailOptions.from}"; retrying with configured SMTP_FROM "${env.smtpFrom}" (Reply-To preserved).`
+      );
+      return await transporter.sendMail({
+        ...mailOptions,
+        from: env.smtpFrom,
+      });
+    }
+    throw primaryErr;
+  }
+};
 
 export const sendBookingConfirmationEmail = async (
   params: BookingEmailParams
@@ -637,6 +733,7 @@ export const sendBookingConfirmationEmail = async (
     guestEmail: toEmail,
     guestName,
     bookingId,
+    bookingReference,
     cabanaName,
     checkIn,
     checkOut,
@@ -646,47 +743,127 @@ export const sendBookingConfirmationEmail = async (
     totalUSD,
     totalLKR,
     currency,
+    paymentMethod,
+    paymentStatus,
+    paymentSlipFilename,
     transactionId,
     cardBrand,
     cardLast4,
+    addOns = [],
   } = params;
 
-  const bookingRef = `SC-${bookingId.slice(-6).toUpperCase()}`;
+  const bookingRef = formatBookingReference(bookingId, bookingReference);
+  const isPaid = paymentStatus === 'paid';
+  const isSlipUploaded =
+    paymentStatus === 'SLIP_UPLOADED_PENDING_VERIFICATION' ||
+    paymentMethod === 'BANK_TRANSFER';
   const usdFormatted = `$${Number(totalUSD).toFixed(2)} USD`;
   const lkrFormatted = `LKR ${Math.round(totalLKR).toLocaleString('en-LK')}`;
   const amountDisplay =
     currency === 'LKR'
       ? `${lkrFormatted} (${usdFormatted})`
-      : `${usdFormatted} (${lkrFormatted})`;
-  const paymentSummary =
-    cardBrand && cardLast4
-      ? `${cardBrand} •••• ${cardLast4}`
-      : cardBrand || 'Online Payment';
-  const supportEmail =
-    env.adminDefaultEmail || env.inquiryReceiverEmail || 'support@junglelifesigiriya.com';
+      : `${usdFormatted} (approx. ${lkrFormatted})`;
+  const paymentSummary = formatPaymentMethodLabel({
+    paymentMethod,
+    paymentStatus,
+    cardBrand,
+    cardLast4,
+  });
+  const reservationsEmail = BANK_TRANSFER_DETAILS.reservationsEmail;
+  const fromAddress = env.reservationsFromEmail || env.smtpFrom;
 
-  const subject = `Jungle Life Sigiriya — Booking Confirmed (${bookingRef})`;
+  const subject = isPaid
+    ? `Jungle Life Sigiriya — Official Payment Receipt (${bookingRef})`
+    : isSlipUploaded
+      ? `Jungle Life Sigiriya — Payment Slip Received (${bookingRef})`
+      : `Jungle Life Sigiriya — Reservation Request Received (${bookingRef})`;
+
+  const statusLabelText = isPaid
+    ? 'Verified / Paid'
+    : isSlipUploaded
+      ? 'Payment Slip Received — Pending Verification'
+      : 'Reservation Request Received — Awaiting Confirmation';
+
+  const paymentInstructionsText = isPaid
+    ? [
+        `Your payment has been verified and your stay at Jungle Life Sigiriya is confirmed.`,
+      ]
+    : isSlipUploaded
+      ? [
+          `Payment Slip Status: Pending Verification`,
+          ...(paymentSlipFilename
+            ? [`  Uploaded File : ${paymentSlipFilename}`]
+            : []),
+          `  Our team is verifying your bank transfer against our bank statement and will email your Official Payment Receipt once confirmed.`,
+        ]
+      : [
+          `Pay at Property — Awaiting Confirmation:`,
+          `  Our team will call you shortly to confirm your reservation. You may also call or WhatsApp us at ${BANK_TRANSFER_DETAILS.whatsappDisplay} to check your reservation status.`,
+        ];
+
+  const addOnsTextLines =
+    addOns.length > 0
+      ? [
+          `  Add-ons           : ${addOns.map((a) => `${a.name} ($${Number(a.priceUSD).toFixed(2)})`).join(', ')}`,
+        ]
+      : [];
 
   const plainText = [
-    `Jungle Life — Sigiriya Reservation Confirmation`,
+    `Jungle Life — Sigiriya ${isPaid ? 'Official Payment Receipt' : 'Reservation Request'}`,
     `Nature's Embrace • Sigiriya, Sri Lanka`,
     ``,
     `Ayubowan ${guestName},`,
     ``,
-    `Thank you for your payment! Your stay at Jungle Life Sigiriya is now confirmed.`,
+    isPaid
+      ? `Thank you for your payment! Your stay at Jungle Life Sigiriya is now confirmed.`
+      : isSlipUploaded
+        ? `Thank you for uploading your bank transfer payment slip! Your booking request is currently pending verification.`
+        : `Thank you for reserving with Jungle Life Sigiriya! We have received your reservation request.`,
     ``,
     `  Booking Reference : ${bookingRef}`,
-    `  Transaction ID    : ${transactionId || 'Verified'}`,
+    ...(isPaid
+      ? [`  Transaction ID    : ${transactionId || 'Verified'}`]
+      : [`  Status            : ${statusLabelText}`]),
     `  Payment Method    : ${paymentSummary}`,
     `  Cabana            : ${cabanaName}`,
     `  Check-in          : ${checkIn} (${checkInTime})`,
     `  Check-out         : ${checkOut} (${checkOutTime})`,
     `  Guests            : ${guests} ${guests === 1 ? 'Guest' : 'Guests'}`,
-    `  Total Paid        : ${amountDisplay}`,
+    ...addOnsTextLines,
+    `  ${isPaid ? 'Total Paid' : 'Total Amount'}      : ${amountDisplay}`,
+    ``,
+    ...paymentInstructionsText,
+    ``,
+    `Cancellation Policy: Free cancellation up to 3 days before arrival.`,
     ``,
     `We look forward to welcoming you to the tranquil forests of Sigiriya.`,
-    `For any pre-arrival requests, reply to this email or contact ${supportEmail}.`,
+    `For any pre-arrival requests, reply to this email (${reservationsEmail}) or call/WhatsApp us at ${BANK_TRANSFER_DETAILS.whatsappDisplay}.`,
   ].join('\n');
+
+  const paymentInstructionsHtml = isPaid
+    ? ''
+    : isSlipUploaded
+      ? `
+              <div style="background: #FFFBF5; border: 1px solid #E6D2B5; border-radius: 12px; padding: 16px 20px; margin-bottom: 18px;">
+                <p style="margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #8F5732;">Payment Slip Received &mdash; Pending Verification</p>
+                ${
+                  paymentSlipFilename
+                    ? `<p style="margin: 0 0 6px; font-size: 12.5px; color: #1B362D;"><strong>Uploaded Slip:</strong> ${escapeHtml(paymentSlipFilename)}</p>`
+                    : ''
+                }
+                <p style="margin: 0; font-size: 13px; line-height: 1.55; color: #525B56;">
+                  Our team is verifying your bank transfer against our bank statement. Once verified, we will send you your Official Payment Receipt. For immediate assistance, WhatsApp us at <a href="https://wa.me/${BANK_TRANSFER_DETAILS.whatsappDigits}" style="color: #1B362D; font-weight: 700; text-decoration: none;">${escapeHtml(BANK_TRANSFER_DETAILS.whatsappDisplay)}</a>.
+                </p>
+              </div>
+      `
+      : `
+              <div style="background: #F4F7F5; border: 1px solid #D5E2DA; border-radius: 12px; padding: 14px 18px; margin-bottom: 18px;">
+                <p style="margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #1B362D;">Reservation Request Received &mdash; Awaiting Confirmation</p>
+                <p style="margin: 0; font-size: 13px; line-height: 1.55; color: #525B56;">
+                  Our team will call you shortly to confirm your reservation. You may also call or WhatsApp us at <a href="https://wa.me/${BANK_TRANSFER_DETAILS.whatsappDigits}" style="color: #1B362D; font-weight: 700; text-decoration: none;">${escapeHtml(BANK_TRANSFER_DETAILS.whatsappDisplay)}</a> to check your reservation status.
+                </p>
+              </div>
+      `;
 
   const html = `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 580px; margin: 0 auto; background: #FAF8F5; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden;">
@@ -695,24 +872,53 @@ export const sendBookingConfirmationEmail = async (
               <p style="margin: 4px 0 0; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: #C88A55;">Nature's Embrace &bull; Sigiriya, Sri Lanka</p>
             </div>
             <div style="padding: 28px 30px; color: #1B362D;">
-              <div style="display: inline-block; padding: 5px 12px; border-radius: 999px; background: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 14px;">
-                Reservation Confirmed &amp; Paid
+              <div style="display: inline-block; padding: 5px 12px; border-radius: 999px; background: ${
+                isPaid ? '#ECFDF5' : '#FEF3C7'
+              }; border: 1px solid ${
+                isPaid ? '#A7F3D0' : '#FDE68A'
+              }; color: ${
+                isPaid ? '#065F46' : '#92400E'
+              }; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 14px;">
+                ${
+                  isPaid
+                    ? 'Verified &amp; Paid'
+                    : isSlipUploaded
+                      ? 'Payment Slip Received &bull; Pending Verification'
+                      : 'Reservation Request Received &bull; Awaiting Confirmation'
+                }
               </div>
               <p style="margin: 0 0 12px; font-size: 15px;">Ayubowan <strong>${escapeHtml(guestName)}</strong>,</p>
               <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.6; color: #525B56;">
-                Thank you for completing your online payment. Your eco-luxury sanctuary dates at <strong>Jungle Life Sigiriya</strong> are now locked and confirmed.
+                ${
+                  isPaid
+                    ? 'Thank you for completing your payment. Your eco-luxury sanctuary dates at <strong>Jungle Life Sigiriya</strong> are now locked and confirmed.'
+                    : isSlipUploaded
+                      ? 'We have received your bank transfer payment slip for <strong>Jungle Life Sigiriya</strong>. Your reservation is pending verification by our team.'
+                      : 'Thank you for booking with <strong>Jungle Life Sigiriya</strong>. We have received your reservation request and our team will contact you shortly.'
+                }
               </p>
 
-              <div style="background: #FFFFFF; border: 1px solid #E5DFD5; border-radius: 12px; padding: 18px 20px; margin-bottom: 20px;">
+              <div style="background: #FFFFFF; border: 1px solid #E5DFD5; border-radius: 12px; padding: 18px 20px; margin-bottom: 18px;">
                 <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
                   <tr>
                     <td style="padding: 6px 0; color: #6B7280; width: 40%;">Booking Reference</td>
                     <td style="padding: 6px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: #1B362D;">${escapeHtml(bookingRef)}</td>
                   </tr>
-                  <tr>
+                  ${
+                    isPaid
+                      ? `<tr>
                     <td style="padding: 6px 0; color: #6B7280;">Transaction ID</td>
                     <td style="padding: 6px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; color: #065F46;">${escapeHtml(transactionId || 'Verified')}</td>
-                  </tr>
+                  </tr>`
+                      : `<tr>
+                    <td style="padding: 6px 0; color: #6B7280;">Payment Status</td>
+                    <td style="padding: 6px 0; font-weight: 600; color: #92400E;">${
+                      isSlipUploaded
+                        ? 'Pending Verification'
+                        : 'Awaiting Confirmation'
+                    }</td>
+                  </tr>`
+                  }
                   <tr>
                     <td style="padding: 6px 0; color: #6B7280;">Payment Method</td>
                     <td style="padding: 6px 0; font-weight: 600; color: #1B362D;">${escapeHtml(paymentSummary)}</td>
@@ -734,29 +940,37 @@ export const sendBookingConfirmationEmail = async (
                     <td style="padding: 6px 0; font-weight: 600; color: #1B362D;">${guests} ${guests === 1 ? 'Guest' : 'Guests'}</td>
                   </tr>
                   <tr>
-                    <td style="padding: 10px 0 4px; border-top: 1px solid #E5DFD5; color: #6B7280; font-weight: 600;">Total Paid</td>
+                    <td style="padding: 10px 0 4px; border-top: 1px solid #E5DFD5; color: #6B7280; font-weight: 600;">${
+                      isPaid ? 'Total Paid' : 'Total Amount'
+                    }</td>
                     <td style="padding: 10px 0 4px; border-top: 1px solid #E5DFD5; font-size: 15px; font-weight: 700; color: #1B362D;">${escapeHtml(amountDisplay)}</td>
                   </tr>
                 </table>
               </div>
 
+              ${paymentInstructionsHtml}
+
+              <p style="margin: 0 0 12px; font-size: 12px; color: #1B362D; font-weight: 600;">
+                Cancellation Policy: <span style="font-weight: 400; color: #525B56;">Free cancellation up to 3 days before arrival.</span>
+              </p>
+
               <p style="margin: 0; font-size: 12px; color: #6B7280; line-height: 1.55;">
-                If you have arrival notes, dietary preferences, or transfer requests, reply directly to this email or write to <a href="mailto:${escapeHtml(supportEmail)}" style="color: #8F5732; font-weight: 600; text-decoration: none;">${escapeHtml(supportEmail)}</a>.
+                If you have arrival notes, dietary preferences, or transfer requests, reply directly to this email or write to <a href="mailto:${escapeHtml(reservationsEmail)}" style="color: #8F5732; font-weight: 600; text-decoration: none;">${escapeHtml(reservationsEmail)}</a>.
               </p>
             </div>
           </div>
         `;
 
   console.log(
-    `[Email] Sending guest booking confirmation (${bookingRef}) to ${toEmail}...`
+    `[Email] Sending guest booking confirmation (${bookingRef}) from ${fromAddress} to ${toEmail}...`
   );
 
   if (isResendConfigured()) {
     try {
       const resendRes = await sendViaResendApi({
-        from: env.smtpFrom,
+        from: fromAddress,
         to: toEmail,
-        replyTo: supportEmail,
+        replyTo: reservationsEmail,
         subject,
         text: plainText,
         html,
@@ -775,11 +989,10 @@ export const sendBookingConfirmationEmail = async (
     }
   } else if (isSmtpConfigured()) {
     try {
-      const transporter = getSmtpTransporter();
-      const info = await transporter.sendMail({
-        from: env.smtpFrom,
+      const info = await sendBookingSmtpEmail({
+        from: fromAddress,
         to: toEmail,
-        replyTo: supportEmail,
+        replyTo: reservationsEmail,
         subject,
         text: plainText,
         html,
@@ -800,12 +1013,17 @@ export const sendBookingConfirmationEmail = async (
 
   console.log('\n==============================================================');
   console.log('[Jungle Life Bookings] BOOKING CONFIRMATION EMAIL (CONSOLE)');
+  console.log(`  From           : ${fromAddress}`);
   console.log(`  To             : ${guestName} <${toEmail}>`);
   console.log(`  Booking Ref    : ${bookingRef}`);
-  console.log(`  Transaction ID : ${transactionId}`);
+  console.log(`  Payment Method : ${paymentSummary}`);
+  console.log(`  Payment Status : ${paymentStatus || 'PENDING_CONFIRMATION'}`);
+  if (transactionId) {
+    console.log(`  Transaction ID : ${transactionId}`);
+  }
   console.log(`  Cabana         : ${cabanaName}`);
   console.log(`  Dates          : ${checkIn} -> ${checkOut}`);
-  console.log(`  Total Paid     : ${amountDisplay}`);
+  console.log(`  Total          : ${amountDisplay}`);
   console.log('==============================================================\n');
 
   return { deliveredVia: 'console' };
@@ -843,6 +1061,7 @@ export const sendAdminNewBookingAlertEmail = async (
   const {
     adminEmail: explicitAdminEmail,
     bookingId,
+    bookingReference,
     guestName,
     guestEmail,
     guestPhone,
@@ -855,6 +1074,11 @@ export const sendAdminNewBookingAlertEmail = async (
     totalUSD,
     totalLKR,
     currency,
+    paymentMethod,
+    paymentStatus,
+    paymentSlipUrl,
+    paymentSlipFilename,
+    paymentSlipAttachment,
     transactionId,
     cardBrand,
     cardLast4,
@@ -862,36 +1086,89 @@ export const sendAdminNewBookingAlertEmail = async (
     notes = '',
   } = params;
 
-  const adminRecipients = resolveAdminAlertRecipients(
+  const baseRecipients = resolveAdminAlertRecipients(
     explicitAdminEmail ?? process.env.ADMIN_EMAIL
   );
+  const adminRecipients = Array.from(
+    new Set([...baseRecipients, BANK_TRANSFER_DETAILS.reservationsEmail])
+  );
   const recipientsDisplay = adminRecipients.join(', ');
+  const fromAddress = env.reservationsFromEmail || env.smtpFrom;
 
-  const bookingRef = `SC-${bookingId.slice(-6).toUpperCase()}`;
+  const bookingRef = formatBookingReference(bookingId, bookingReference);
+  const isPaid = paymentStatus === 'paid';
+  const isSlipUploaded =
+    paymentStatus === 'SLIP_UPLOADED_PENDING_VERIFICATION' ||
+    Boolean(paymentSlipUrl || paymentSlipAttachment);
   const usdFormatted = `$${Number(totalUSD).toFixed(2)} USD`;
   const lkrFormatted = `LKR ${Math.round(totalLKR).toLocaleString('en-LK')}`;
-  const paymentSummary =
-    cardBrand && cardLast4
-      ? `${cardBrand} •••• ${cardLast4}`
-      : cardBrand || 'Online Payment';
+  const paymentSummary = formatPaymentMethodLabel({
+    paymentMethod,
+    paymentStatus,
+    cardBrand,
+    cardLast4,
+  });
+  const paymentShortLabel = isSlipUploaded
+    ? 'Bank Transfer Slip Uploaded'
+    : paymentMethod === 'BANK_TRANSFER'
+      ? 'Bank Transfer'
+      : paymentMethod === 'PAY_AT_PROPERTY' ||
+          paymentMethod === 'pay_at_property'
+        ? 'Pay at Property'
+        : 'Online Payment';
 
-  const subject = `[Jungle Life Admin] New Paid Booking Confirmed — ${bookingRef} (${guestName})`;
+  const subject = isPaid
+    ? `[Jungle Life Admin] New Paid Booking Confirmed — ${bookingRef} (${guestName})`
+    : isSlipUploaded
+      ? `[Jungle Life Admin] Verify Bank Transfer Slip — ${bookingRef} (${guestName})`
+      : `[Jungle Life Admin] New Booking Request (${paymentShortLabel}) — ${bookingRef} (${guestName})`;
 
   const addOnsText =
     addOns.length > 0
       ? addOns.map((a) => `    - ${a.name} ($${a.priceUSD})`).join('\n')
       : '    None';
 
+  const slipTextLines = isSlipUploaded
+    ? [
+        ``,
+        `  Payment Slip Verification Required:`,
+        ...(paymentSlipFilename
+          ? [`    File Name : ${paymentSlipFilename}`]
+          : []),
+        ...(paymentSlipUrl ? [`    Slip Link : ${paymentSlipUrl}`] : []),
+        ...(paymentSlipAttachment
+          ? [`    Attachment: Payment slip is attached directly to this email.`]
+          : []),
+      ]
+    : [];
+
   const plainText = [
-    `Jungle Life Sigiriya — New Paid Booking Alert`,
+    isPaid
+      ? `Jungle Life Sigiriya — New Paid Booking Alert`
+      : isSlipUploaded
+        ? `Jungle Life Sigiriya — Bank Transfer Slip Uploaded (Pending Verification)`
+        : `Jungle Life Sigiriya — New Booking Request Alert`,
     ``,
-    `A new online booking has been paid and confirmed:`,
+    isPaid
+      ? `A new online booking has been paid and confirmed:`
+      : isSlipUploaded
+        ? `A guest has submitted a Bank Transfer booking and uploaded a payment slip for verification against your bank statement:`
+        : `A new reservation request has been submitted via the website:`,
     ``,
     `  Booking Reference : ${bookingRef}`,
-    `  Status            : Confirmed (Paid)`,
-    `  Transaction ID    : ${transactionId || 'Verified'}`,
-    `  Payment Method    : ${paymentSummary} (Billed in ${currency})`,
-    `  Total Paid        : ${usdFormatted} / ${lkrFormatted}`,
+    `  Status            : ${
+      isPaid
+        ? 'Confirmed (Paid)'
+        : isSlipUploaded
+          ? 'Pending Bank Transfer Verification'
+          : 'Awaiting Confirmation'
+    }`,
+    ...(isPaid
+      ? [`  Transaction ID    : ${transactionId || 'Verified'}`]
+      : [`  Payment Status    : ${paymentStatus || 'PENDING_CONFIRMATION'}`]),
+    `  Payment Method    : ${paymentSummary} (${currency})`,
+    `  ${isPaid ? 'Total Paid' : 'Total Amount'}      : ${usdFormatted} / ${lkrFormatted}`,
+    ...slipTextLines,
     ``,
     `  Guest Name        : ${guestName}`,
     `  Guest Email       : ${guestEmail}`,
@@ -908,6 +1185,42 @@ export const sendAdminNewBookingAlertEmail = async (
     `Reply directly to this email to message ${guestName} (${guestEmail}).`,
   ].join('\n');
 
+  const slipSectionHtml = isSlipUploaded
+    ? `
+              <div style="background: #FFFBF5; border: 1px solid #E6D2B5; border-radius: 12px; padding: 16px 20px; margin-bottom: 16px;">
+                <p style="margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #8F5732;">Bank Transfer Slip — Action Required</p>
+                <p style="margin: 0 0 8px; font-size: 13px; color: #525B56; line-height: 1.55;">
+                  Please verify the uploaded payment slip against your bank statement before confirming this reservation.
+                </p>
+                ${
+                  paymentSlipFilename
+                    ? `<p style="margin: 0 0 6px; font-size: 12.5px; color: #1B362D;"><strong>Uploaded File:</strong> ${escapeHtml(paymentSlipFilename)}</p>`
+                    : ''
+                }
+                ${
+                  paymentSlipUrl && /^https?:\/\//i.test(paymentSlipUrl)
+                    ? `<p style="margin: 8px 0 0;"><a href="${escapeHtml(paymentSlipUrl)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 8px 16px; border-radius: 999px; background: #1B362D; color: #F5F2EB; font-size: 12px; font-weight: 600; text-decoration: none;">View Uploaded Payment Slip &rarr;</a></p>`
+                    : ''
+                }
+                ${
+                  paymentSlipAttachment
+                    ? `<p style="margin: 8px 0 0; font-size: 11.5px; color: #6B7280;">The uploaded payment slip is also attached directly to this email.</p>`
+                    : ''
+                }
+              </div>
+    `
+    : '';
+
+  const adminAttachments: EmailAttachment[] | undefined = paymentSlipAttachment
+    ? [
+        {
+          filename: paymentSlipAttachment.filename,
+          content: paymentSlipAttachment.content,
+          contentType: paymentSlipAttachment.contentType,
+        },
+      ]
+    : undefined;
+
   const addOnsHtml =
     addOns.length > 0
       ? addOns
@@ -922,12 +1235,24 @@ export const sendAdminNewBookingAlertEmail = async (
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #FAF8F5; border: 1px solid #E5DFD5; border-radius: 16px; overflow: hidden;">
             <div style="background: #1B362D; color: #F5F2EB; padding: 24px 30px;">
               <h1 style="margin: 0; font-family: Georgia, serif; font-size: 22px; letter-spacing: 0.12em; text-transform: uppercase;">JUNGLE LIFE</h1>
-              <p style="margin: 4px 0 0; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: #C88A55;">New Paid Reservation Alert &bull; Admin Notice</p>
+              <p style="margin: 4px 0 0; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: #C88A55;">${
+                isPaid ? 'New Paid Reservation Alert' : 'New Reservation Request'
+              } &bull; Admin Notice</p>
             </div>
             <div style="padding: 26px 30px; color: #1B362D;">
-              <div style="display: inline-block; padding: 5px 12px; border-radius: 999px; background: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 16px;">
-                Paid &amp; Confirmed &bull; ${escapeHtml(bookingRef)}
+              <div style="display: inline-block; padding: 5px 12px; border-radius: 999px; background: ${
+                isPaid ? '#ECFDF5' : '#FEF3C7'
+              }; border: 1px solid ${
+                isPaid ? '#A7F3D0' : '#FDE68A'
+              }; color: ${
+                isPaid ? '#065F46' : '#92400E'
+              }; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 16px;">
+                ${
+                  isPaid ? 'Paid &amp; Confirmed' : escapeHtml(paymentShortLabel)
+                } &bull; ${escapeHtml(bookingRef)}
               </div>
+
+              ${slipSectionHtml}
 
               <div style="background: #FFFFFF; border: 1px solid #E5DFD5; border-radius: 12px; padding: 18px 20px; margin-bottom: 16px;">
                 <p style="margin: 0 0 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #8F5732;">Guest Details</p>
@@ -966,16 +1291,25 @@ export const sendAdminNewBookingAlertEmail = async (
                     <td style="padding: 5px 0; color: #6B7280;">Guests</td>
                     <td style="padding: 5px 0; font-weight: 600; color: #1B362D;">${guests} ${guests === 1 ? 'Guest' : 'Guests'}</td>
                   </tr>
-                  <tr>
+                  ${
+                    isPaid
+                      ? `<tr>
                     <td style="padding: 5px 0; color: #6B7280;">Transaction ID</td>
                     <td style="padding: 5px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; color: #065F46;">${escapeHtml(transactionId || 'Verified')}</td>
-                  </tr>
+                  </tr>`
+                      : `<tr>
+                    <td style="padding: 5px 0; color: #6B7280;">Payment Status</td>
+                    <td style="padding: 5px 0; font-weight: 600; color: #92400E;">${escapeHtml(paymentStatus || 'PENDING_CONFIRMATION')}</td>
+                  </tr>`
+                  }
                   <tr>
                     <td style="padding: 5px 0; color: #6B7280;">Payment Method</td>
                     <td style="padding: 5px 0; font-weight: 600; color: #1B362D;">${escapeHtml(paymentSummary)} (${escapeHtml(currency)})</td>
                   </tr>
                   <tr>
-                    <td style="padding: 10px 0 4px; border-top: 1px solid #E5DFD5; color: #6B7280; font-weight: 600;">Total Paid</td>
+                    <td style="padding: 10px 0 4px; border-top: 1px solid #E5DFD5; color: #6B7280; font-weight: 600;">${
+                      isPaid ? 'Total Paid' : 'Total Amount'
+                    }</td>
                     <td style="padding: 10px 0 4px; border-top: 1px solid #E5DFD5; font-size: 15px; font-weight: 700; color: #1B362D;">${escapeHtml(usdFormatted)} &middot; ${escapeHtml(lkrFormatted)}</td>
                   </tr>
                 </table>
@@ -998,18 +1332,19 @@ export const sendAdminNewBookingAlertEmail = async (
         `;
 
   console.log(
-    `[Email] Sending admin new booking alert (${bookingRef}) to [${recipientsDisplay}]...`
+    `[Email] Sending admin new booking alert (${bookingRef}) from ${fromAddress} to [${recipientsDisplay}]...`
   );
 
   if (isResendConfigured()) {
     try {
       const resendRes = await sendViaResendApi({
-        from: env.smtpFrom,
+        from: fromAddress,
         to: adminRecipients,
         replyTo: guestEmail || undefined,
         subject,
         text: plainText,
         html,
+        attachments: adminAttachments,
       });
 
       console.log(
@@ -1025,14 +1360,14 @@ export const sendAdminNewBookingAlertEmail = async (
     }
   } else if (isSmtpConfigured()) {
     try {
-      const transporter = getSmtpTransporter();
-      const info = await transporter.sendMail({
-        from: env.smtpFrom,
+      const info = await sendBookingSmtpEmail({
+        from: fromAddress,
         to: adminRecipients,
         replyTo: guestEmail || undefined,
         subject,
         text: plainText,
         html,
+        attachments: adminAttachments,
       });
 
       console.log(
@@ -1049,14 +1384,19 @@ export const sendAdminNewBookingAlertEmail = async (
   }
 
   console.log('\n==============================================================');
-  console.log('[Jungle Life Admin] NEW PAID BOOKING ALERT (CONSOLE)');
+  console.log('[Jungle Life Admin] NEW BOOKING ALERT (CONSOLE)');
+  console.log(`  From           : ${fromAddress}`);
   console.log(`  To             : ${recipientsDisplay}`);
   console.log(`  Booking Ref    : ${bookingRef}`);
+  console.log(`  Payment Method : ${paymentSummary}`);
+  console.log(`  Payment Status : ${paymentStatus || 'PENDING_CONFIRMATION'}`);
   console.log(`  Guest          : ${guestName} <${guestEmail}> (${guestPhone})`);
-  console.log(`  Transaction ID : ${transactionId}`);
+  if (transactionId) {
+    console.log(`  Transaction ID : ${transactionId}`);
+  }
   console.log(`  Cabana         : ${cabanaName}`);
   console.log(`  Dates          : ${checkIn} -> ${checkOut}`);
-  console.log(`  Total Paid     : ${usdFormatted} / ${lkrFormatted}`);
+  console.log(`  Total          : ${usdFormatted} / ${lkrFormatted}`);
   console.log('==============================================================\n');
 
   return { deliveredVia: 'console' };

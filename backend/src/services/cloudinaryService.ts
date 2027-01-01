@@ -1,4 +1,5 @@
 import { v2 as cloudinary, type UploadApiResponse } from 'cloudinary';
+import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { env } from '../config/env';
@@ -83,6 +84,91 @@ export const uploadImageBufferToCloudinary = async (
 
     uploadStream.end(buffer);
   });
+};
+
+export interface PaymentSlipUploadResult {
+  url: string;
+  filename: string;
+  mimeType: string;
+  bytes: number;
+  storedVia: 'cloudinary' | 'local';
+}
+
+const sanitizeSlipFilename = (originalName: string): string => {
+  const ext = path.extname(originalName).toLowerCase() || '.bin';
+  const base = path
+    .basename(originalName, ext)
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 60);
+  const suffix = crypto.randomBytes(4).toString('hex');
+  return `slip-${Date.now()}-${suffix}-${base || 'payment'}${ext}`;
+};
+
+/**
+ * Stores an uploaded bank transfer payment slip (JPG/PNG/WebP/PDF).
+ * Uses Cloudinary when configured, with automatic fallback to local `/uploads/payment-slips/`.
+ */
+export const uploadPaymentSlipBuffer = async (params: {
+  buffer: Buffer;
+  originalName: string;
+  mimeType: string;
+}): Promise<PaymentSlipUploadResult> => {
+  const { buffer, originalName, mimeType } = params;
+  const safeFilename = sanitizeSlipFilename(originalName);
+  const isPdf = mimeType === 'application/pdf';
+
+  if (isCloudinaryConfigured()) {
+    try {
+      const uploaded = await new Promise<UploadApiResponse>(
+        (resolve, reject) => {
+          const uploadStream = cloudinary.uploader.upload_stream(
+            {
+              folder: `${CLOUDINARY_FOLDER}/payment-slips`,
+              resource_type: isPdf ? 'raw' : 'image',
+              public_id: safeFilename.replace(/\.[^/.]+$/, ''),
+              ...(isPdf ? { format: 'pdf' } : { quality: 'auto' }),
+            },
+            (error, result?: UploadApiResponse) => {
+              if (error || !result?.secure_url) {
+                reject(
+                  error || new Error('Failed to upload payment slip to Cloudinary.')
+                );
+                return;
+              }
+              resolve(result);
+            }
+          );
+          uploadStream.end(buffer);
+        }
+      );
+
+      return {
+        url: uploaded.secure_url,
+        filename: originalName,
+        mimeType,
+        bytes: uploaded.bytes || buffer.length,
+        storedVia: 'cloudinary',
+      };
+    } catch (err) {
+      console.warn(
+        '[Payment Slip] Cloudinary upload failed; falling back to local storage:',
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+
+  const slipsDir = path.join(env.uploadsDir, 'payment-slips');
+  await fs.mkdir(slipsDir, { recursive: true });
+  const targetPath = path.join(slipsDir, safeFilename);
+  await fs.writeFile(targetPath, buffer);
+
+  return {
+    url: `/uploads/payment-slips/${safeFilename}`,
+    filename: originalName,
+    mimeType,
+    bytes: buffer.length,
+    storedVia: 'local',
+  };
 };
 
 /**

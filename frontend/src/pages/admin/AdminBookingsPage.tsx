@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import {
   AlertCircle,
   Ban,
@@ -8,10 +15,14 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  Download,
+  ExternalLink,
+  Landmark,
   Loader2,
   Lock,
   RefreshCw,
   Search,
+  ShieldCheck,
   Trash2,
   Unlock,
   X,
@@ -24,7 +35,9 @@ import {
   fetchAllBookings,
   rejectBooking,
 } from '@/api/adminEndpoints';
-import { extractApiErrorMessage } from '@/api/client';
+import { extractApiErrorMessage, resolveMediaUrl } from '@/api/client';
+import { BookingDocumentTemplate } from '@/components/BookingDocumentTemplate';
+import { downloadElementAsPdf } from '@/utils/bookingPdf';
 import {
   LuxuryDatePicker,
   rangeHasBlockedNight,
@@ -117,6 +130,9 @@ export function AdminBookingsPage() {
   const [cabanaFilter, setCabanaFilter] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [receiptExportBooking, setReceiptExportBooking] =
+    useState<Booking | null>(null);
+  const adminReceiptRef = useRef<HTMLDivElement | null>(null);
 
   // Manual Date Blocker Form
   const todayStr = useMemo(() => formatInputDate(new Date()), []);
@@ -194,7 +210,9 @@ export function AdminBookingsPage() {
 
       if (searchTerm.trim()) {
         const q = searchTerm.trim().toLowerCase();
-        const ref = `sc-${b._id.slice(-6).toLowerCase()}`;
+        const ref = (
+          b.bookingReference || `SC-${b._id.slice(-6).toUpperCase()}`
+        ).toLowerCase();
         const matches =
           b.guestName.toLowerCase().includes(q) ||
           b.guestEmail.toLowerCase().includes(q) ||
@@ -237,16 +255,62 @@ export function AdminBookingsPage() {
     [bookings]
   );
 
+  // Trigger direct PDF download once the off-screen official receipt template mounts
+  useEffect(() => {
+    if (!receiptExportBooking) return;
+    let cancelled = false;
+
+    const runExport = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      if (cancelled || !adminReceiptRef.current) return;
+      try {
+        const refCode = (
+          receiptExportBooking.bookingReference ||
+          `JL-${receiptExportBooking._id.slice(-4).toUpperCase()}`
+        ).replace(/[^A-Za-z0-9_-]/g, '');
+        await downloadElementAsPdf(
+          adminReceiptRef.current,
+          `Jungle-Life-Official-Receipt-${refCode}.pdf`
+        );
+        if (!cancelled) {
+          showToast(
+            `Downloaded Official Payment Receipt for ${receiptExportBooking.guestName}.`
+          );
+        }
+      } catch {
+        if (!cancelled) {
+          setError('Unable to generate the Official Payment Receipt PDF.');
+        }
+      } finally {
+        if (!cancelled) {
+          setReceiptExportBooking(null);
+        }
+      }
+    };
+
+    void runExport();
+    return () => {
+      cancelled = true;
+    };
+  }, [receiptExportBooking]);
+
   // Actions
-  const handleApprove = async (booking: Booking) => {
+  const handleApprove = async (
+    booking: Booking,
+    options?: { markAsPaid?: boolean }
+  ) => {
     setBusyId(booking._id);
     setError(null);
     try {
-      const updated = await approveBooking(booking._id);
+      const updated = await approveBooking(booking._id, options);
       setBookings((prev) =>
         prev.map((b) => (b._id === updated._id ? updated : b))
       );
-      showToast(`Confirmed booking for ${booking.guestName}.`);
+      showToast(
+        options?.markAsPaid
+          ? `Verified payment & confirmed booking for ${booking.guestName}.`
+          : `Confirmed booking for ${booking.guestName}.`
+      );
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Unable to approve booking.'));
     } finally {
@@ -720,7 +784,7 @@ export function AdminBookingsPage() {
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search by guest name, email, phone, cabana, or ref (SC-...)"
+                placeholder="Search by guest name, email, phone, cabana, or ref (#JL-...)"
                 className="w-full rounded-xl border border-forest/15 bg-cream py-2 pl-10 pr-3.5 text-xs text-forest focus:border-terracotta focus:bg-white focus:outline-none sm:text-sm"
               />
             </div>
@@ -771,7 +835,9 @@ export function AdminBookingsPage() {
                   const checkIn = formatShortDate(booking.checkIn);
                   const checkOut = formatShortDate(booking.checkOut);
                   const nights = calculateNights(checkIn, checkOut);
-                  const refId = `SC-${booking._id.slice(-6).toUpperCase()}`;
+                  const refId =
+                    booking.bookingReference ||
+                    `SC-${booking._id.slice(-6).toUpperCase()}`;
                   const busy = busyId === booking._id;
 
                   return (
@@ -930,14 +996,45 @@ export function AdminBookingsPage() {
                               </p>
                             )}
                           </div>
+                        ) : booking.paymentMethod === 'BANK_TRANSFER' ||
+                          booking.paymentStatus ===
+                            'SLIP_UPLOADED_PENDING_VERIFICATION' ? (
+                          <div className="space-y-1">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
+                              <Landmark className="h-3 w-3 shrink-0 text-sky-600" />
+                              Bank Transfer
+                            </span>
+                            <p className="text-[10px] font-medium text-amber-800">
+                              {booking.paymentStatus ===
+                              'SLIP_UPLOADED_PENDING_VERIFICATION'
+                                ? 'Slip Uploaded · Pending Verification'
+                                : booking.paymentStatus ===
+                                    'PENDING_CONFIRMATION'
+                                  ? 'Pending Confirmation'
+                                  : booking.paymentStatus || 'Pending'}
+                            </p>
+                            {booking.paymentSlipUrl && (
+                              <a
+                                href={resolveMediaUrl(booking.paymentSlipUrl)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[10px] font-semibold text-terracotta-700 underline-offset-2 hover:underline"
+                              >
+                                View Payment Slip
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                            )}
+                          </div>
                         ) : (
                           <div className="space-y-1">
                             <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
                               <Banknote className="h-3 w-3 shrink-0 text-amber-600" />
-                              Pay on Arrival
+                              Pay at Property
                             </span>
-                            <p className="text-[10px] capitalize text-charcoal-muted">
-                              {booking.paymentStatus || 'pending'}
+                            <p className="text-[10px] text-charcoal-muted">
+                              {booking.paymentStatus === 'PENDING_CONFIRMATION'
+                                ? 'Pending Confirmation'
+                                : booking.paymentStatus || 'Pending'}
                             </p>
                           </div>
                         )}
@@ -961,19 +1058,57 @@ export function AdminBookingsPage() {
                       {/* Row Actions */}
                       <td className="px-5 py-4 text-right">
                         {booking.paymentStatus === 'paid' ? (
-                          <div className="inline-flex items-center justify-end">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={
+                                receiptExportBooking?._id === booking._id
+                              }
+                              onClick={() => setReceiptExportBooking(booking)}
+                              title="Download Official Payment Receipt (PDF)"
+                              className="inline-flex items-center gap-1 rounded-full border border-forest/20 bg-white px-3 py-1.5 text-[11px] font-semibold text-forest transition-colors hover:border-[#C88A55] hover:bg-cream disabled:opacity-50"
+                            >
+                              {receiptExportBooking?._id === booking._id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Download className="h-3 w-3 text-terracotta-600" />
+                              )}
+                              Receipt PDF
+                            </button>
                             <span
-                              title="Paid card reservations are locked for financial audit protection"
+                              title="Verified paid reservations are locked for financial audit protection"
                               className="inline-flex cursor-help select-none items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200/80 bg-emerald-50/70 px-3 py-1.5 text-[11px] font-semibold text-forest/85 shadow-sm"
                             >
                               <Lock className="h-3 w-3 shrink-0 text-emerald-700" />
-                              <span>Locked &bull; Paid Online</span>
+                              <span>Verified &bull; Paid</span>
                             </span>
                           </div>
                         ) : (
-                          <div className="inline-flex items-center justify-end gap-1.5">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                             {!booking.isManualBlock &&
-                              booking.status === 'Pending' && (
+                              booking.paymentStatus ===
+                                'SLIP_UPLOADED_PENDING_VERIFICATION' &&
+                              booking.status !== 'Cancelled' && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handleApprove(booking, {
+                                      markAsPaid: true,
+                                    })
+                                  }
+                                  title="Verify bank transfer slip & mark as Paid"
+                                  className="inline-flex items-center gap-1 rounded-full bg-forest px-3 py-1.5 text-[11px] font-semibold text-cream hover:bg-forest-800 disabled:opacity-50"
+                                >
+                                  <ShieldCheck className="h-3 w-3 text-gold-light" />
+                                  Verify &amp; Mark Paid
+                                </button>
+                              )}
+
+                            {!booking.isManualBlock &&
+                              booking.status === 'Pending' &&
+                              booking.paymentStatus !==
+                                'SLIP_UPLOADED_PENDING_VERIFICATION' && (
                                 <button
                                   type="button"
                                   disabled={busy}
@@ -1037,6 +1172,20 @@ export function AdminBookingsPage() {
           </div>
         )}
       </div>
+
+      {/* Off-screen Official Payment Receipt Template for Admin PDF Export */}
+      {receiptExportBooking && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed -left-[99999px] top-0 opacity-100"
+        >
+          <BookingDocumentTemplate
+            ref={adminReceiptRef}
+            booking={receiptExportBooking}
+            variant="official_receipt"
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import {
@@ -21,9 +22,11 @@ import {
   sendBookingConfirmationEmail,
   type BookingEmailParams,
 } from '../services/emailService';
+import { uploadPaymentSlipBuffer } from '../services/cloudinaryService';
 import {
   generatePayHereCheckoutPayload,
   isPayHereActive,
+  isPayHereEnabled,
   processCardPayment,
   verifyPayHereNotification,
   type CardPaymentInput,
@@ -45,16 +48,40 @@ import {
   normalizeAddOns,
 } from '../utils/pricingUtils';
 
-const dispatchPaidBookingEmails = async (
+const BOOKING_REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const createRandomBookingReference = (length = 4): string => {
+  const bytes = crypto.randomBytes(length);
+  let suffix = '';
+  for (let i = 0; i < length; i += 1) {
+    suffix += BOOKING_REF_ALPHABET[bytes[i] % BOOKING_REF_ALPHABET.length];
+  }
+  return `#JL-${suffix}`;
+};
+
+const generateUniqueBookingReference = async (): Promise<string> => {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const candidate = createRandomBookingReference(attempt < 6 ? 4 : 6);
+    const exists = await Booking.exists({ bookingReference: candidate });
+    if (!exists) {
+      return candidate;
+    }
+  }
+  return `#JL-${Date.now().toString(36).slice(-5).toUpperCase()}`;
+};
+
+const dispatchBookingEmails = async (
   emailParams: BookingEmailParams,
-  source: 'sandbox' | 'payhere'
+  source: 'sandbox' | 'payhere' | 'direct_reservation'
 ): Promise<void> => {
-  const bookingRef = `SC-${emailParams.bookingId.slice(-6).toUpperCase()}`;
+  const bookingRef =
+    emailParams.bookingReference ||
+    `#JL-${emailParams.bookingId.slice(-4).toUpperCase()}`;
   const adminRecipients = resolveAdminAlertRecipients(process.env.ADMIN_EMAIL);
   const adminRecipientsDisplay = adminRecipients.join(', ');
 
   console.log(
-    `[Booking Emails] Dispatching Paid/Confirmed notifications (${source}) for ${bookingRef} -> guest: ${emailParams.guestEmail || '(none)'}, admin: [${adminRecipientsDisplay}]`
+    `[Booking Emails] Dispatching notifications (${source}) for ${bookingRef} -> guest: ${emailParams.guestEmail || '(none)'}, admin: [${adminRecipientsDisplay}]`
   );
 
   const guestTask = emailParams.guestEmail
@@ -266,11 +293,18 @@ export const createBooking = asyncHandler(
           ? rawPaymentMethod
           : (() => {
               throw new AppError(
-                'paymentMethod must be "card" or "pay_at_property".',
+                'paymentMethod must be "PAY_AT_PROPERTY", "BANK_TRANSFER", "card", or "pay_at_property".',
                 400
               );
             })()
-        : 'pay_at_property';
+        : 'PAY_AT_PROPERTY';
+
+    if (paymentMethod === 'card' && !isPayHereEnabled()) {
+      throw new AppError(
+        'Online card payments via PayHere are temporarily unavailable. Please select Pay at Property or Bank Transfer.',
+        400
+      );
+    }
 
     // Validate date overlap against Pending & Confirmed bookings and manual blocks
     const overlapping = await findOverlappingBooking({
@@ -307,7 +341,17 @@ export const createBooking = asyncHandler(
         ? rawCheckOutTime.trim().slice(0, 140)
         : DEFAULT_CHECK_OUT_TIME;
 
-    const addOns = normalizeAddOns(rawAddOns, usdToLkrRate);
+    const addOnsSource =
+      typeof rawAddOns === 'string'
+        ? (() => {
+            try {
+              return JSON.parse(rawAddOns);
+            } catch {
+              return [];
+            }
+          })()
+        : rawAddOns;
+    const addOns = normalizeAddOns(addOnsSource, usdToLkrRate);
     const {
       earlyCheckInFeeUSD,
       earlyCheckInFeeLKR,
@@ -331,15 +375,53 @@ export const createBooking = asyncHandler(
     });
 
     let bookingStatus: BookingStatus = 'Pending';
-    let paymentStatus: PaymentStatus = 'pending';
+    let paymentStatus: PaymentStatus =
+      paymentMethod === 'card'
+        ? 'pending'
+        : paymentMethod === 'BANK_TRANSFER'
+          ? 'SLIP_UPLOADED_PENDING_VERIFICATION'
+          : 'PENDING_CONFIRMATION';
     let transactionId = '';
     let cardBrand = '';
     let cardLast4 = '';
+    let paymentSlipUrl = '';
+    let paymentSlipFilename = '';
+    let paymentSlipMimeType = '';
+    let paymentSlipAttachment:
+      | { filename: string; content: Buffer; contentType: string }
+      | undefined;
+    let amountPaidUSD = 0;
+    let amountPaidLKR = 0;
+    let paymentVerifiedAt: Date | null = null;
     let payherePayload: PayHereCheckoutPayload | undefined;
+
+    if (paymentMethod === 'BANK_TRANSFER') {
+      if (!req.file || !req.file.buffer) {
+        throw new AppError(
+          'Please upload your bank transfer payment slip (JPG, PNG, WebP, or PDF, max 5MB) before confirming.',
+          400
+        );
+      }
+
+      const uploadedSlip = await uploadPaymentSlipBuffer({
+        buffer: req.file.buffer,
+        originalName: req.file.originalname,
+        mimeType: req.file.mimetype,
+      });
+
+      paymentSlipUrl = uploadedSlip.url;
+      paymentSlipFilename = uploadedSlip.filename;
+      paymentSlipMimeType = uploadedSlip.mimeType;
+      paymentSlipAttachment = {
+        filename: req.file.originalname,
+        content: req.file.buffer,
+        contentType: req.file.mimetype,
+      };
+    }
 
     const usePayHereCheckout = paymentMethod === 'card' && isPayHereActive();
 
-    if (paymentMethod === 'card' && !usePayHereCheckout) {
+    if (paymentMethod === 'card' && isPayHereEnabled() && !usePayHereCheckout) {
       const paymentResult = await processCardPayment({
         amount: currency === 'LKR' ? totalLKR : totalUSD,
         currency,
@@ -354,9 +436,15 @@ export const createBooking = asyncHandler(
       transactionId = paymentResult.transactionId;
       cardBrand = paymentResult.cardBrand;
       cardLast4 = paymentResult.cardLast4;
+      amountPaidUSD = totalUSD;
+      amountPaidLKR = totalLKR;
+      paymentVerifiedAt = new Date();
     }
 
+    const bookingReference = await generateUniqueBookingReference();
+
     const booking = await Booking.create({
+      bookingReference,
       cabanaId: cabana._id,
       guestName: guestName.trim(),
       guestEmail: guestEmail.trim().toLowerCase(),
@@ -377,6 +465,12 @@ export const createBooking = asyncHandler(
       transactionId,
       cardBrand,
       cardLast4,
+      paymentSlipUrl,
+      paymentSlipFilename,
+      paymentSlipMimeType,
+      amountPaidUSD,
+      amountPaidLKR,
+      paymentVerifiedAt,
       isManualBlock: false,
       notes: typeof notes === 'string' ? notes.trim() : '',
     });
@@ -396,9 +490,10 @@ export const createBooking = asyncHandler(
     const populated = await booking.populate('cabanaId', 'name slug status');
 
     if (paymentStatus === 'paid' && bookingStatus === 'Confirmed') {
-      await dispatchPaidBookingEmails(
+      await dispatchBookingEmails(
         {
           bookingId: String(booking._id),
+          bookingReference: booking.bookingReference,
           guestName: booking.guestName,
           guestEmail: booking.guestEmail,
           guestPhone: booking.guestPhone,
@@ -411,6 +506,8 @@ export const createBooking = asyncHandler(
           totalUSD: booking.totalUSD,
           totalLKR: booking.totalLKR,
           currency: booking.currency,
+          paymentMethod: booking.paymentMethod,
+          paymentStatus: booking.paymentStatus,
           transactionId: booking.transactionId,
           cardBrand: booking.cardBrand,
           cardLast4: booking.cardLast4,
@@ -418,6 +515,39 @@ export const createBooking = asyncHandler(
           notes: booking.notes,
         },
         'sandbox'
+      );
+    } else if (!usePayHereCheckout && paymentMethod !== 'card') {
+      const publicSlipUrl =
+        booking.paymentSlipUrl && booking.paymentSlipUrl.startsWith('/')
+          ? `${req.protocol}://${req.get('host')}${booking.paymentSlipUrl}`
+          : booking.paymentSlipUrl || undefined;
+
+      await dispatchBookingEmails(
+        {
+          bookingId: String(booking._id),
+          bookingReference: booking.bookingReference,
+          guestName: booking.guestName,
+          guestEmail: booking.guestEmail,
+          guestPhone: booking.guestPhone,
+          cabanaName: cabana.name,
+          checkIn: formatDateOnlyUtc(booking.checkIn),
+          checkOut: formatDateOnlyUtc(booking.checkOut),
+          checkInTime: booking.checkInTime || DEFAULT_CHECK_IN_TIME,
+          checkOutTime: booking.checkOutTime || DEFAULT_CHECK_OUT_TIME,
+          guests: (booking.adults || 1) + (booking.children || 0),
+          totalUSD: booking.totalUSD,
+          totalLKR: booking.totalLKR,
+          currency: booking.currency,
+          paymentMethod: booking.paymentMethod,
+          paymentStatus: booking.paymentStatus,
+          paymentSlipUrl: publicSlipUrl,
+          paymentSlipFilename: booking.paymentSlipFilename || undefined,
+          paymentSlipAttachment,
+          transactionId: booking.transactionId,
+          addOns: booking.addOns,
+          notes: booking.notes,
+        },
+        'direct_reservation'
       );
     }
 
@@ -427,7 +557,9 @@ export const createBooking = asyncHandler(
         ? 'Reservation initialized. Please complete payment in PayHere.'
         : paymentStatus === 'paid'
           ? 'Payment processed and reservation confirmed.'
-          : 'Reservation request submitted successfully.',
+          : paymentStatus === 'SLIP_UPLOADED_PENDING_VERIFICATION'
+            ? 'Payment slip received. Your booking is pending verification.'
+            : 'Reservation request received. Confirmation details have been emailed to you.',
       data: populated,
       ...(payherePayload ? { payherePayload } : {}),
     });
@@ -456,6 +588,18 @@ const extractMaskedLast4 = (rawCardNo: unknown): string => {
  */
 export const handlePayHereNotify = asyncHandler(
   async (req: Request, res: Response) => {
+    // Safely bypass PayHere IPN webhook while ENABLE_PAYHERE=false (keep handler intact for re-enabling)
+    if (!isPayHereEnabled()) {
+      console.warn(
+        '[PayHere Webhook] Received notification while ENABLE_PAYHERE=false; ignoring.'
+      );
+      res.status(503).json({
+        success: false,
+        message: 'PayHere payment gateway is temporarily disabled.',
+      });
+      return;
+    }
+
     const body = (req.body || {}) as PayHereNotificationBody;
 
     if (!verifyPayHereNotification(body)) {
@@ -504,6 +648,9 @@ export const handlePayHereNotify = asyncHandler(
 
       booking.paymentStatus = 'paid';
       booking.status = 'Confirmed';
+      booking.amountPaidUSD = booking.totalUSD;
+      booking.amountPaidLKR = booking.totalLKR;
+      booking.paymentVerifiedAt = new Date();
       if (paymentId) {
         booking.transactionId = paymentId;
       }
@@ -532,9 +679,10 @@ export const handlePayHereNotify = asyncHandler(
             ? String((booking.cabanaId as { name?: string }).name || 'Jungle Life Cabana')
             : 'Jungle Life Cabana';
 
-        await dispatchPaidBookingEmails(
+        await dispatchBookingEmails(
           {
             bookingId: String(booking._id),
+            bookingReference: booking.bookingReference,
             guestName: booking.guestName,
             guestEmail: booking.guestEmail,
             guestPhone: booking.guestPhone,
@@ -547,6 +695,8 @@ export const handlePayHereNotify = asyncHandler(
             totalUSD: booking.totalUSD,
             totalLKR: booking.totalLKR,
             currency: booking.currency,
+            paymentMethod: booking.paymentMethod,
+            paymentStatus: booking.paymentStatus,
             transactionId: booking.transactionId || paymentId,
             cardBrand: booking.cardBrand,
             cardLast4: booking.cardLast4,
@@ -785,6 +935,16 @@ export const approveBooking = asyncHandler(
     booking.status = 'Confirmed';
     if (typeof req.body?.notes === 'string' && req.body.notes.trim()) {
       booking.notes = req.body.notes.trim();
+    }
+    if (req.body?.markAsPaid === true) {
+      booking.paymentStatus = 'paid';
+      const paidUsd = Number(req.body?.amountPaidUSD);
+      const paidLkr = Number(req.body?.amountPaidLKR);
+      booking.amountPaidUSD =
+        Number.isFinite(paidUsd) && paidUsd >= 0 ? paidUsd : booking.totalUSD;
+      booking.amountPaidLKR =
+        Number.isFinite(paidLkr) && paidLkr >= 0 ? paidLkr : booking.totalLKR;
+      booking.paymentVerifiedAt = new Date();
     }
     await booking.save();
 
